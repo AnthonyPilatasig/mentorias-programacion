@@ -2,6 +2,7 @@
 
 [![Backend](https://github.com/AnthonyPilatasig/mentorias-programacion/actions/workflows/backend.yml/badge.svg)](https://github.com/AnthonyPilatasig/mentorias-programacion/actions/workflows/backend.yml)
 [![Frontend](https://github.com/AnthonyPilatasig/mentorias-programacion/actions/workflows/frontend.yml/badge.svg)](https://github.com/AnthonyPilatasig/mentorias-programacion/actions/workflows/frontend.yml)
+[![Cliente Vue](https://github.com/AnthonyPilatasig/mentorias-programacion/actions/workflows/cliente-vue.yml/badge.svg)](https://github.com/AnthonyPilatasig/mentorias-programacion/actions/workflows/cliente-vue.yml)
 
 Servicio de mentorías de programación en línea. **Aplicaciones Web**, Universidad Politécnica Salesiana.
 Autor: Anthony David Pilatasig Macas.
@@ -10,6 +11,7 @@ Autor: Anthony David Pilatasig Macas.
 |---|---|---|
 | [`frontend/`](frontend) | 1 y 2 | Sitio responsivo y accesible (HTML, CSS y JavaScript sin frameworks). Desde la Unidad 2, el formulario reserva contra la API, muestra los horarios libres en tiempo real e incluye el panel del mentor. |
 | [`backend/`](backend) | 2 | API REST en ASP.NET Core 10 + EF Core + MySQL 8.4: CRUD de reservas, sesiones, adjuntos y SignalR. |
+| [`cliente-vue/`](cliente-vue) | 3 | SPA/PWA en Vue 3 + Vue Router que consume la API: catálogo, reserva con horarios libres y panel del mentor; instalable y con modo sin conexión limitado. |
 
 | | |
 |---|---|
@@ -17,7 +19,8 @@ Autor: Anthony David Pilatasig Macas.
 | Sesiones | Cookie HttpOnly + SameSite=Strict, sesión guardada en el servidor (MySQL) |
 | Archivos | Adjuntos por reserva con lista blanca y verificación de firma (bytes mágicos) |
 | Tiempo real | Hub SignalR `/hubs/reservas` con eventos para el mentor y para el público |
-| Pruebas | 90 pruebas xUnit (unitarias + integración con MySQL real vía Testcontainers) y colección Postman de 34 aserciones |
+| Pruebas | 90 pruebas xUnit (unitarias + integración con MySQL real vía Testcontainers), colección Postman de 34 aserciones, 58 pruebas Vitest y 33 pruebas Playwright (E2E + axe-core) del cliente Vue |
+| PWA | Manifest instalable y service worker (Workbox): app shell precacheada y catálogo *network-first*; nada personal en caché |
 | Documentación | OpenAPI 3.1 en `/openapi/v1.json` y referencia interactiva en `/docs` |
 
 ## Estructura del repositorio
@@ -36,7 +39,11 @@ mentorias-programacion/
 │   ├── requests/          Peticiones .http para VS Code / Visual Studio
 │   ├── evidencias/        Capturas y resultados de pruebas de la Unidad 2
 │   └── Dockerfile
-├── docker-compose.yml     Levanta MySQL + API con un solo comando
+├── cliente-vue/           SPA/PWA en Vue 3 (Unidad 3), ver cliente-vue/README.md
+│   ├── src/               services/ (HTTP), composables/, stores/, components/, views/, router/
+│   ├── tests/             unit/ (Vitest) y e2e/ (Playwright + axe-core)
+│   └── evidencias/        Capturas de la Unidad 3
+├── docker-compose.yml     Levanta MySQL + API + cliente Vue con un solo comando
 └── .env.example           Credenciales por defecto (opcional cambiarlas)
 ```
 
@@ -45,7 +52,8 @@ mentorias-programacion/
 ```
 Navegador ──► http://localhost:8080 ──► API (ASP.NET Core) ──► MySQL
                │                          │
-               ├─ /, /panel.html          └─ entrega también las páginas de frontend/
+               ├─ /, /panel.html          └─ entrega también frontend/ y el cliente Vue compilado
+               ├─ /app/     (SPA/PWA Vue, Unidad 3)
                ├─ /api/...  (datos JSON)
                └─ /hubs/reservas (tiempo real)
 ```
@@ -73,6 +81,7 @@ La primera vez tarda unos minutos (descarga MySQL y compila la API). Cuando la c
 |---|---|
 | http://localhost:8080 | Sitio de mentorías; la sección «Reserva tu sesión» guarda en MySQL |
 | http://localhost:8080/panel.html | Panel del mentor (`mentor@mentorias.dev` / `Mentor#2026`) |
+| **http://localhost:8080/app/** | **Cliente Vue 3 (SPA/PWA) de la Unidad 3**: catálogo, reserva y panel del mentor; se puede instalar |
 | http://localhost:8080/docs | Documentación interactiva de la API |
 | http://localhost:8080/health | Estado de la API y de MySQL |
 
@@ -108,6 +117,12 @@ npx newman run postman/Mentorias.postman_collection.json -e postman/local.postma
 
 cd ../frontend
 npm ci && npm test   # node --check y html-validate
+
+cd ../cliente-vue
+npm ci
+npm run check        # ESLint + 58 pruebas Vitest + build
+npx playwright install chromium
+npm run test:e2e     # 33 pruebas E2E contra la API en Docker (docker compose up -d)
 ```
 
 La colección de Postman crea y luego borra sus propios datos, así que se puede repetir. Si se ejecuta varias
@@ -227,6 +242,8 @@ cada control y en el resumen de errores accesible de la Unidad 1.
 ## Evidencias
 
 - [`frontend/evidencias/`](frontend/evidencias): capturas de la Unidad 1 (360, 768 y 1280 px).
+- [`cliente-vue/evidencias/`](cliente-vue/evidencias): capturas de la Unidad 3 (inicio y catálogo en 360, 768 y
+  1280 px, reserva, errores, panel, modo sin conexión) y salida de Vitest y Playwright.
 - [`backend/evidencias/`](backend/evidencias): capturas de la Unidad 2 (reserva, errores del servidor,
   actualización en vivo entre dos navegadores, panel del mentor, móvil, documentación) y la salida completa de
   `dotnet test` y de Newman.

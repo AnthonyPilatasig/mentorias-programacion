@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<title>Diagrama de componentes</title>
+<style>
+  :root { --ink:#14213d; --soft:#3f4b66; --line:#8796ab; --vista:#e9f2f1; --comp:#ffffff; --logica:#fff4e5; --api:#eef3fb; --acc:#0a6f6a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.3 "Segoe UI", system-ui, sans-serif; color: var(--ink); background: #fff; }
+  #lienzo { width: 1500px; padding: 18px 20px 14px; position: relative; }
+  svg.flechas { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+  .fila { display: flex; gap: 14px; justify-content: center; align-items: flex-start; }
+  .caja { border: 1.5px solid var(--ink); border-radius: 8px; padding: 6px 9px; background: var(--comp); text-align: center; position: relative; }
+  .caja b { display: block; font-size: 13.5px; }
+  .caja small { display: block; color: var(--soft); font-size: 11.5px; margin-top: 2px; }
+  .app { background: var(--ink); color: #fff; border-color: var(--ink); min-width: 330px; }
+  .app small { color: #d6deea; }
+  .vista { background: var(--vista); border-color: var(--acc); border-width: 2px; }
+  .logica { background: var(--logica); border-color: #b4530a; border-style: dashed; }
+  .api { background: var(--api); border-color: #3a5a8c; }
+  .columna { display: flex; flex-direction: column; align-items: center; gap: 22px; }
+  .hijos { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+  .franja { margin-top: 26px; padding-top: 14px; border-top: 1.5px dashed var(--line); }
+  .titulo-franja { position: absolute; left: 20px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--soft); }
+  .leyenda { display: flex; gap: 18px; justify-content: center; margin-top: 12px; font-size: 11.5px; color: var(--soft); }
+  .leyenda span::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 5px; vertical-align: -2px; border-radius: 3px; border: 1.5px solid; }
+  .leyenda .sin::before { display: none; }
+  .l-vista::before { background: var(--vista); border-color: var(--acc) !important; }
+  .l-comp::before { background: #fff; border-color: var(--ink) !important; }
+  .l-log::before { background: var(--logica); border-color: #b4530a !important; border-style: dashed !important; }
+  .l-api::before { background: var(--api); border-color: #3a5a8c !important; }
+</style>
+</head>
+<body>
+<div id="lienzo">
+  <svg class="flechas" id="flechas"><defs>
+    <marker id="p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#5a6a82"/></marker>
+  </defs></svg>
+
+  <div class="fila">
+    <div class="caja app" id="app"><b>App.vue</b><small>estructura, foco al navegar y anuncio del título</small></div>
+  </div>
+
+  <div class="fila" style="margin-top:18px; gap:10px">
+    <div class="caja" id="header"><b>AppHeader</b><small>menú aria-expanded · lee sesión</small></div>
+    <div class="caja" id="aviso"><b>AvisoConexion</b><small>online/offline</small></div>
+    <div class="caja" id="pwa"><b>ActualizacionPwa</b><small>registro del SW · “Actualizar”</small></div>
+    <div class="caja" id="rv" style="border-style:dotted"><b>&lt;RouterView&gt;</b><small>hash history · guarda de sesión</small></div>
+  </div>
+
+  <div class="fila" style="margin-top:30px; gap:12px">
+    <div class="columna"><div class="caja vista" id="v-inicio"><b>InicioView</b><small>/</small></div></div>
+    <div class="columna">
+      <div class="caja vista" id="v-cat"><b>CatalogoView</b><small>/mentorias?categoria=</small></div>
+      <div class="hijos">
+        <div class="caja" id="c-filtro"><b>FiltroCategorias</b><small>props: categorias, modelValue<br/>emit: update:modelValue</small></div>
+        <div class="caja" id="c-tarjeta"><b>TarjetaMentoria</b><small>props: mentoria · :key=id</small></div>
+      </div>
+    </div>
+    <div class="columna">
+      <div class="caja vista" id="v-det"><b>MentoriaView</b><small>/mentorias/:id → prop id</small></div>
+      <div class="hijos">
+        <div class="caja" id="c-estado"><b>EstadoPeticion</b><small>props: estado, error<br/>slots: default, vacio · emit: reintentar</small><small style="font-style:italic">(usado por todas las vistas)</small></div>
+      </div>
+    </div>
+    <div class="columna">
+      <div class="caja vista" id="v-res"><b>ReservarView</b><small>/reservar?mentoria=</small></div>
+      <div class="hijos">
+        <div class="caja" id="c-conf"><b>ConfirmacionReserva</b><small>props: reserva · emit: otra</small></div>
+        <div class="caja" id="c-form"><b>FormularioReserva</b><small>props: mentorias, mentoriaInicial<br/>emit: reservada · estado local</small></div>
+      </div>
+    </div>
+    <div class="columna">
+      <div class="caja vista" id="v-login"><b>LoginView</b><small>/ingresar → prop volver</small></div>
+      <div class="hijos">
+        <div class="caja" id="c-campo"><b>CampoTexto</b><small>v-model · aria-describedby</small></div>
+      </div>
+    </div>
+    <div class="columna">
+      <div class="caja vista" id="v-panel"><b>PanelView</b><small>/panel?estado=&amp;pagina=</small></div>
+      <div class="hijos">
+        <div class="caja" id="c-tres"><b>TarjetaReserva</b><small>props: reserva, ocupada<br/>emit: cambiar-estado</small></div>
+        <div class="caja" id="c-pag"><b>Paginacion</b><small>props: pagina, totalPaginas<br/>emit: cambiar</small></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="fila" style="margin-top:14px; gap:10px">
+    <div class="caja" id="c-sel"><b>SelectorHorario</b><small>props: horarios, modelValue · radios nativos</small></div>
+    <div class="caja" id="c-resumen"><b>ResumenErrores</b><small>props: errores · expose: enfocar()</small></div>
+  </div>
+
+  <div class="franja">
+    <div class="titulo-franja">Lógica sin interfaz</div>
+    <div class="fila" style="gap:16px; margin-top:10px">
+      <div class="caja logica" id="l-pet"><b>usePeticion()</b><small>cargando · éxito · vacío · error<br/>AbortController + turno (descarta respuestas viejas)</small></div>
+      <div class="caja logica" id="l-ses"><b>stores/sesion</b><small>único estado compartido<br/>readonly · verificar / iniciar / cerrar</small></div>
+      <div class="caja logica" id="l-api"><b>services/api.js</b><small>mentoriasApi · reservasApi · sesionApi<br/>If-Match = "version"</small></div>
+      <div class="caja logica" id="l-http"><b>services/http.js</b><small>único fetch · timeout 10 s · valida response.ok<br/>ErrorApi (RFC 9457: codigo, errors, traceId)</small></div>
+      <div class="caja api" id="l-rest"><b>API ASP.NET Core (U2)</b><small>/api/mentorias · /api/horarios<br/>/api/reservas · /api/auth</small></div>
+    </div>
+  </div>
+
+  <div class="leyenda" style="margin-top:34px">
+    <span class="l-vista">Vista (una por ruta)</span>
+    <span class="l-comp">Componente de presentación</span>
+    <span class="l-log">Composable / store / servicio</span>
+    <span class="l-api">Backend</span>
+    <span class="sin" style="padding-left:6px">→ composición (props ↓, eventos ↑) · - - → uso de lógica</span>
+  </div>
+</div>
+
+<script>
+  const svg = document.getElementById('flechas');
+  const base = document.getElementById('lienzo').getBoundingClientRect();
+  const r = (id) => { const b = document.getElementById(id).getBoundingClientRect(); return { x: b.left - base.left, y: b.top - base.top, w: b.width, h: b.height }; };
+  function linea(a, b, { desde = 'abajo', hasta = 'arriba', punteada = false } = {}) {
+    const A = r(a), B = r(b);
+    const p1 = desde === 'abajo' ? [A.x + A.w / 2, A.y + A.h] : desde === 'derecha' ? [A.x + A.w, A.y + A.h / 2] : [A.x, A.y + A.h / 2];
+    const p2 = hasta === 'arriba' ? [B.x + B.w / 2, B.y] : hasta === 'izquierda' ? [B.x, B.y + B.h / 2] : [B.x + B.w, B.y + B.h / 2];
+    const l = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    const my = (p1[1] + p2[1]) / 2;
+    l.setAttribute('d', desde === 'abajo' && hasta === 'arriba' ? `M${p1} C${p1[0]},${my} ${p2[0]},${my} ${p2}` : `M${p1} L${p2}`);
+    l.setAttribute('fill', 'none');
+    l.setAttribute('stroke', punteada ? '#b4530a' : '#5a6a82');
+    l.setAttribute('stroke-width', '1.4');
+    if (punteada) l.setAttribute('stroke-dasharray', '5 4');
+    l.setAttribute('marker-end', 'url(#p)');
+    svg.appendChild(l);
+  }
+  for (const h of ['header', 'aviso', 'pwa', 'rv']) linea('app', h);
+  for (const v of ['v-inicio', 'v-cat', 'v-det', 'v-res', 'v-login', 'v-panel']) linea('rv', v);
+  linea('c-form', 'c-sel'); linea('c-form', 'c-resumen');
+  linea('l-api', 'l-http', { desde: 'derecha', hasta: 'izquierda' });
+  linea('l-http', 'l-rest', { desde: 'derecha', hasta: 'izquierda' });
+  linea('l-ses', 'l-api', { desde: 'derecha', hasta: 'izquierda', punteada: true });
+  // usePeticion → api.js: curva por debajo para no cruzar la caja de la sesión.
+  {
+    const A = r('l-pet'), B = r('l-api');
+    const y = Math.max(A.y + A.h, B.y + B.h);
+    const c = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    c.setAttribute('d', `M${A.x + A.w / 2},${A.y + A.h} C${A.x + A.w / 2},${y + 30} ${B.x + B.w / 2},${y + 30} ${B.x + B.w / 2},${B.y + B.h}`);
+    c.setAttribute('fill', 'none'); c.setAttribute('stroke', '#b4530a'); c.setAttribute('stroke-width', '1.4');
+    c.setAttribute('stroke-dasharray', '5 4'); c.setAttribute('marker-end', 'url(#p)');
+    svg.appendChild(c);
+  }
+</script>
+</body>
+</html>

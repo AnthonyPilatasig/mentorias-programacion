@@ -1,0 +1,67 @@
+
+ RUN  v5.1.0 cliente-vue
+
+ ✓ tests/unit/http.spec.js > solicitar() > devuelve los datos y el ETag cuando response.ok es true 10ms
+ ✓ tests/unit/http.spec.js > solicitar() > envía JSON, Accept e If-Match y usa credenciales del mismo origen 4ms
+ ✓ tests/unit/http.spec.js > solicitar() > convierte un ProblemDetails (RFC 9457) en ErrorApi con status, codigo, campos y traceId 2ms
+ ✓ tests/unit/http.spec.js > solicitar() > usa un mensaje por defecto si el error no trae cuerpo 1ms
+ ✓ tests/unit/http.spec.js > solicitar() > rechaza un 200 cuyo cuerpo no es JSON (no basta con response.ok) 1ms
+ ✓ tests/unit/http.spec.js > solicitar() > acepta 204 sin cuerpo 1ms
+ ✓ tests/unit/http.spec.js > solicitar() > un fallo de red se convierte en ErrorApi con status 0 1ms
+ ✓ tests/unit/http.spec.js > solicitar() > la cancelación pedida por quien llama se propaga como AbortError 1ms
+ ✓ tests/unit/http.spec.js > solicitar() > agota el tiempo máximo y lo informa como error de red 25ms
+ ✓ tests/unit/http.spec.js > contratos de la API > consulta() omite parámetros vacíos 1ms
+ ✓ tests/unit/http.spec.js > contratos de la API > cambiarEstado envía la versión como If-Match entre comillas 1ms
+ ✓ tests/unit/reglas.spec.js > validación del formulario (mismas reglas que la API) > acepta una reserva válida 3ms
+ ✓ tests/unit/reglas.spec.js > validación del formulario (mismas reglas que la API) > informa cada campo faltante 1ms
+ ✓ tests/unit/reglas.spec.js > validación del formulario (mismas reglas que la API) > nombre J 1ms
+ ✓ tests/unit/reglas.spec.js > validación del formulario (mismas reglas que la API) > nombre Ana123 1ms
+ ✓ tests/unit/reglas.spec.js > validación del formulario (mismas reglas que la API) > nombre Ana O'Neil-Pérez 0ms
+ ✓ tests/unit/reglas.spec.js > validación del formulario (mismas reglas que la API) > nombre Ñandú Ávila 0ms
+ ✓ tests/unit/reglas.spec.js > validación del formulario (mismas reglas que la API) > correo malo 0ms
+ ✓ tests/unit/reglas.spec.js > validación del formulario (mismas reglas que la API) > correo a@b.c 0ms
+ ✓ tests/unit/reglas.spec.js > validación del formulario (mismas reglas que la API) > correo ana@correo.com 0ms
+ ✓ tests/unit/reglas.spec.js > validación del formulario (mismas reglas que la API) > rechaza domingos y mensajes de más de 500 caracteres 1ms
+ ✓ tests/unit/reglas.spec.js > validación del formulario (mismas reglas que la API) > normaliza el cuerpo que se envía a la API 0ms
+ ✓ tests/unit/reglas.spec.js > fechas en hora de Ecuador > detecta domingos 0ms
+ ✓ tests/unit/reglas.spec.js > fechas en hora de Ecuador > usa la zona de Ecuador aunque el instante UTC ya sea del día siguiente 0ms
+ ✓ tests/unit/reglas.spec.js > fechas en hora de Ecuador > la primera fecha disponible salta el domingo 0ms
+ ✓ tests/unit/reglas.spec.js > dominio > acciones según las transiciones de la API 1ms
+ ✓ tests/unit/reglas.spec.js > dominio > etiquetas de categoría 0ms
+ ✓ tests/unit/usePeticion.spec.js > usePeticion > pasa por cargando → exito 4ms
+ ✓ tests/unit/usePeticion.spec.js > usePeticion > distingue vacío de éxito (lista o página sin items) 1ms
+ ✓ tests/unit/usePeticion.spec.js > usePeticion > guarda el error y pasa a estado error 1ms
+ ✓ tests/unit/usePeticion.spec.js > usePeticion > condición de carrera: aborta la petición anterior y descarta su respuesta tardía 1ms
+ ✓ tests/unit/usePeticion.spec.js > usePeticion > descarta respuestas viejas aunque la función ignore el AbortSignal 1ms
+ ✓ tests/unit/usePeticion.spec.js > usePeticion > al destruir el ámbito (desmontar el componente) aborta la petición en curso 2ms
+ ✓ tests/unit/usePeticion.spec.js > usePeticion > establecer() reemplaza los datos sin pedirlos de nuevo 0ms
+ ✓ tests/unit/router.spec.js > router > las rutas públicas no consultan la sesión 6ms
+ ✓ tests/unit/router.spec.js > router > sin sesión, el panel redirige al ingreso conservando a dónde volver 27ms
+ ✓ tests/unit/router.spec.js > router > con sesión, entra al panel y actualiza el título del documento 58ms
+ ✓ tests/unit/router.spec.js > router > pasa el id de la mentoría como número por props 2ms
+ ✓ tests/unit/router.spec.js > router > una ruta desconocida cae en la vista 404 1ms
+ ✓ tests/unit/FormularioReserva.spec.js > FormularioReserva > consulta los horarios de la mentoría inicial y vuelve a consultar al cambiarla 86ms
+ ✓ tests/unit/componentes.spec.js > EstadoPeticion > cargando: role=status y aria-busy 30ms
+ ✓ tests/unit/componentes.spec.js > EstadoPeticion > error: role=alert, traceId y evento reintentar 10ms
+ ✓ tests/unit/componentes.spec.js > EstadoPeticion > vacío usa el slot "vacio" y éxito el slot por defecto 20ms
+ ✓ tests/unit/componentes.spec.js > FiltroCategorias > marca la categoría activa con aria-pressed y emite la elegida sin mutar props 7ms
+ ✓ tests/unit/componentes.spec.js > SelectorHorario > deshabilita los ocupados, los anuncia y cuenta los libres 6ms
+ ✓ tests/unit/componentes.spec.js > SelectorHorario > emite el inicio ISO elegido 5ms
+ ✓ tests/unit/componentes.spec.js > SelectorHorario > enlaza el error con aria-describedby 4ms
+ ✓ tests/unit/componentes.spec.js > CampoTexto > asocia label, ayuda y error, y marca aria-invalid 7ms
+ ✓ tests/unit/componentes.spec.js > TarjetaReserva > solo ofrece las transiciones válidas del estado 8ms
+ ✓ tests/unit/componentes.spec.js > TarjetaReserva > emite cambiar-estado y pide confirmación antes de cancelar 9ms
+ ✓ tests/unit/componentes.spec.js > TarjetaReserva > deshabilita las acciones mientras la reserva se actualiza 3ms
+ ✓ tests/unit/componentes.spec.js > Paginacion > limita los extremos y emite la página pedida 2ms
+ ✓ tests/unit/componentes.spec.js > Paginacion > no se muestra con una sola página 1ms
+ ✓ tests/unit/FormularioReserva.spec.js > FormularioReserva > no envía si hay errores y muestra el resumen 28ms
+ ✓ tests/unit/FormularioReserva.spec.js > FormularioReserva > envía el cuerpo normalizado, emite "reservada" y deshabilita el botón mientras espera 35ms
+ ✓ tests/unit/FormularioReserva.spec.js > FormularioReserva > muestra junto a cada campo los errores 400 de la API 26ms
+ ✓ tests/unit/FormularioReserva.spec.js > FormularioReserva > 409: muestra el conflicto y vuelve a consultar los horarios 21ms
+ ✓ tests/unit/FormularioReserva.spec.js > FormularioReserva > estado vacío cuando no quedan horarios libres 8ms
+
+ Test Files  6 passed (6)
+      Tests  58 passed (58)
+   Start at  21:52:27
+   Duration  2.78s (environment 83%, import 9%, tests 4%, transform 4%, worker 1%)
+
