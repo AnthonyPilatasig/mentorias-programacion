@@ -1,0 +1,66 @@
+name: Cliente Vue (lint, pruebas y E2E)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  calidad:
+    name: ESLint, Vitest y build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cliente-vue
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: cliente-vue/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  e2e:
+    name: Playwright contra la API real (Docker)
+    needs: calidad
+    runs-on: ubuntu-latest
+    env:
+      LIMITE_LOGIN_POR_MINUTO: 60
+      LIMITE_RESERVAS_POR_MINUTO: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: cliente-vue/package-lock.json
+      - name: Levantar MySQL + API + cliente Vue
+        run: docker compose up -d --build
+      - name: Esperar a que la API responda
+        run: |
+          for i in $(seq 1 60); do
+            curl -fs http://localhost:8080/health && exit 0
+            sleep 2
+          done
+          docker compose logs api
+          exit 1
+      - run: npm ci
+        working-directory: cliente-vue
+      - run: npx playwright install --with-deps chromium
+        working-directory: cliente-vue
+      - run: npx playwright test
+        working-directory: cliente-vue
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report
+          path: cliente-vue/playwright-report
+          retention-days: 14
+      - if: always()
+        run: docker compose down -v

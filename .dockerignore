@@ -9,3 +9,7 @@ backend/postman
 .github
 .vs
 .vscode
+**/dist
+**/dev-dist
+**/test-results
+**/playwright-report

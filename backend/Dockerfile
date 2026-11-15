@@ -1,5 +1,13 @@
 # Se construye desde la raíz del repositorio: docker compose up --build
-# Compilación
+# Cliente Vue (Unidad 3): SPA/PWA compilada con Vite; se sirve en /app/ desde el mismo origen que la API
+FROM node:22-alpine AS cliente
+WORKDIR /cliente
+COPY cliente-vue/package.json cliente-vue/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY cliente-vue/ ./
+RUN npm run build
+
+# Compilación de la API
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY backend/src/Mentorias.Api/Mentorias.Api.csproj backend/src/Mentorias.Api/
@@ -15,6 +23,7 @@ COPY frontend/index.html frontend/panel.html /app/wwwroot/
 COPY frontend/css /app/wwwroot/css
 COPY frontend/js /app/wwwroot/js
 COPY frontend/img /app/wwwroot/img
+COPY --from=cliente /cliente/dist /app/wwwroot/app
 RUN mkdir -p /app/App_Data/adjuntos /app/App_Data/claves && chown -R $APP_UID /app/App_Data
 USER $APP_UID
 ENV ASPNETCORE_HTTP_PORTS=8080

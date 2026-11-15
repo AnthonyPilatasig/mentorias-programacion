@@ -48,9 +48,28 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: cliente-vue/package-lock.json
+      # Unidad 3: la SPA/PWA se publica en /app/ y consume la API local (docker compose up).
+      - name: Compilar el cliente Vue
+        working-directory: cliente-vue
+        env:
+          VITE_API_URL: http://localhost:8080
+        run: |
+          npm ci
+          npm run build
+      - name: Armar el sitio (Unidad 1 en la raíz, cliente Vue en /app/)
+        run: |
+          mkdir -p _site
+          cp -r frontend/. _site/
+          rm -rf _site/node_modules
+          cp -r cliente-vue/dist _site/app
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: 'frontend'
+          path: '_site'
       - id: deployment
         uses: actions/deploy-pages@v4
