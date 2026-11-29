@@ -1,11 +1,16 @@
 name: Backend (pruebas y Docker)
 
+# En pull requests se ejecuta solo; en main lo invoca despliegue.yml antes de publicar.
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit a probar (vacío = el del evento)
+        type: string
+        default: ""
 
 jobs:
   pruebas:
@@ -15,6 +20,8 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x

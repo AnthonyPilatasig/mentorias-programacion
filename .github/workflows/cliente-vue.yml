@@ -1,11 +1,16 @@
 name: Cliente Vue (lint, pruebas y E2E)
 
+# En pull requests se ejecuta solo; en main lo invoca despliegue.yml antes de publicar.
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit a probar (vacío = el del evento)
+        type: string
+        default: ""
 
 jobs:
   calidad:
@@ -16,6 +21,8 @@ jobs:
         working-directory: cliente-vue
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -35,6 +42,8 @@ jobs:
       LIMITE_RESERVAS_POR_MINUTO: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

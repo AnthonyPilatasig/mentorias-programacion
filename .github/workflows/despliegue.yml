@@ -1,0 +1,178 @@
+name: Despliegue a producción (Railway + Netlify)
+
+# Flujo reproducible: secretos → pruebas → API (Railway) → front-end (Netlify) → verificación en producción.
+# Reversión: "Run workflow" con el commit estable anterior en "ref" vuelve a publicar esa versión
+# por el mismo camino (pruebas incluidas). Ver docs/DESPLIEGUE.md.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**', '**/evidencias/**']
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Commit o etiqueta a desplegar (vacío = último de main). Para revertir, el commit estable anterior.'
+        type: string
+        default: ''
+
+# Un solo despliegue a la vez; el siguiente espera en cola en lugar de cancelar uno a medias.
+concurrency:
+  group: produccion
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  secretos:
+    name: Escaneo de secretos (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+      - name: Buscar credenciales en todo el historial
+        run: docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.30.1 git /repo --no-banner --redact -v
+
+  backend:
+    name: Pruebas de la API
+    uses: ./.github/workflows/backend.yml
+    with:
+      ref: ${{ inputs.ref }}
+
+  cliente:
+    name: Pruebas del cliente Vue
+    uses: ./.github/workflows/cliente-vue.yml
+    with:
+      ref: ${{ inputs.ref }}
+
+  api:
+    name: Desplegar API en Railway
+    needs: [secretos, backend, cliente]
+    # Hasta configurar Railway/Netlify (variables y secretos) solo se ejecutan las pruebas.
+    if: vars.API_URL != ''
+    runs-on: ubuntu-latest
+    environment:
+      name: produccion-api
+      url: ${{ vars.API_URL }}/docs
+    env:
+      RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}   # token de proyecto: solo puede desplegar este proyecto
+      SERVICIO: ${{ vars.RAILWAY_SERVICE }}
+    outputs:
+      version: ${{ steps.version.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - id: version
+        run: echo "sha=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Instalar Railway CLI
+        run: npm install -g @railway/cli@5
+      - name: Registrar la versión que se va a publicar
+        run: railway variable set "APP_VERSION=${{ steps.version.outputs.sha }}" --service "$SERVICIO" --skip-deploys
+      - name: Construir imagen y desplegar (Dockerfile → pre-deploy --migrar → health check)
+        run: railway up --ci --service "$SERVICIO"
+      - name: Esperar a que producción responda con la nueva versión
+        run: |
+          for i in $(seq 1 40); do
+            r=$(curl -fsS "${{ vars.API_URL }}/health" || true)
+            echo "intento $i: $r"
+            echo "$r" | grep -q "\"version\":\"${{ steps.version.outputs.sha }}\"" && exit 0
+            sleep 10
+          done
+          echo "::error::La API no publicó la versión ${{ steps.version.outputs.sha }}. Railway mantiene la versión anterior si el health check falla."
+          exit 1
+
+  front:
+    name: Publicar front-end en Netlify
+    needs: api
+    runs-on: ubuntu-latest
+    environment:
+      name: produccion-front
+      url: ${{ vars.FRONT_URL }}
+    env:
+      NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+      NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+    defaults:
+      run:
+        working-directory: cliente-vue
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: cliente-vue/package-lock.json
+      - run: npm ci
+      - run: npm install -g netlify-cli@27
+      - name: Build de producción (la URL de la API depende del entorno)
+        env:
+          VITE_API_URL: ${{ vars.API_URL }}
+        run: npm run build
+      - name: Despliegue de prueba (borrador con URL única)
+        id: borrador
+        run: |
+          netlify deploy --no-build --dir dist --site "$NETLIFY_SITE_ID" --message "Borrador ${{ needs.api.outputs.version }}" --json > borrador.json
+          echo "url=$(node -p "require('./borrador.json').deploy_url")" >> "$GITHUB_OUTPUT"
+      - name: Prueba de humo del borrador (HTML, CSP y HSTS)
+        run: |
+          curl -fsS "${{ steps.borrador.outputs.url }}/" | grep -q '<div id="app">'
+          curl -fsSI "${{ steps.borrador.outputs.url }}/" | tee encabezados.txt
+          grep -qi '^content-security-policy:.*connect-src' encabezados.txt
+          grep -qi '^strict-transport-security:' encabezados.txt
+      - name: Publicar en producción
+        run: netlify deploy --no-build --dir dist --site "$NETLIFY_SITE_ID" --prod --message "Producción ${{ needs.api.outputs.version }}"
+
+  verificacion:
+    name: Verificación en producción (integración, seguridad y rendimiento)
+    needs: [api, front]
+    runs-on: ubuntu-latest
+    env:
+      API_URL: ${{ vars.API_URL }}
+      FRONT_URL: ${{ vars.FRONT_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - name: HTTPS, HSTS, CORS y health check
+        run: |
+          set -e
+          curl -fsSI "$API_URL/health" | tee api.txt
+          grep -qi '^strict-transport-security:' api.txt
+          curl -fsS -D cors.txt -o /dev/null -H "Origin: ${FRONT_URL%/}" "$API_URL/api/mentorias"
+          grep -qi "^access-control-allow-origin: ${FRONT_URL%/}" cors.txt
+          grep -qi '^access-control-allow-credentials: true' cors.txt
+          curl -fsS -D malo.txt -o /dev/null -H "Origin: https://sitio-malicioso.example" "$API_URL/api/mentorias"
+          ! grep -qi '^access-control-allow-origin' malo.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: cliente-vue/package-lock.json
+      - name: Pruebas de humo en navegador (Netlify → Railway → MySQL)
+        working-directory: cliente-vue
+        env:
+          MENTOR_CORREO: ${{ secrets.MENTOR_CORREO }}
+          MENTOR_PASSWORD: ${{ secrets.MENTOR_PASSWORD }}
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npx playwright test -c playwright.produccion.config.js
+      - name: Métrica 1 — prueba de carga de la API (k6)
+        uses: grafana/setup-k6-action@v1
+      - run: k6 run -e API_URL="$API_URL" --summary-export k6-resumen.json pruebas/rendimiento/api.js
+      - name: Métrica 2 — Lighthouse del front-end publicado
+        run: npx --yes @lhci/cli@0.16 autorun --config=pruebas/rendimiento/lighthouserc.json --collect.url="$FRONT_URL"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidencias-produccion
+          path: |
+            api.txt
+            cors.txt
+            k6-resumen.json
+            lighthouse/
+            cliente-vue/playwright-report-produccion/
+          retention-days: 30

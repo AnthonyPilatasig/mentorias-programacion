@@ -41,7 +41,7 @@ jobs:
   deploy:
     name: Publicar en GitHub Pages
     needs: validate
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.API_URL != ''
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -53,11 +53,11 @@ jobs:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: cliente-vue/package-lock.json
-      # Unidad 3: la SPA/PWA se publica en /app/ y consume la API local (docker compose up).
       - name: Compilar el cliente Vue
         working-directory: cliente-vue
         env:
-          VITE_API_URL: http://localhost:8080
+          # Unidad 4: la copia en GitHub Pages también usa la API pública (origen permitido en CORS).
+          VITE_API_URL: ${{ vars.API_URL }}
         run: |
           npm ci
           npm run build
