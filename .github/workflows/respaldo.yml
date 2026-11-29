@@ -37,6 +37,15 @@ jobs:
           printf '[client]\nuser=root\npassword="%s"\nhost=127.0.0.1\nport=%s\n' "$clave" "$PUERTO_TUNEL" > "$RUNNER_TEMP/railway.cnf"
           rm variables.json
 
+      - name: Llave SSH exclusiva del respaldo (registrada en Railway)
+        env:
+          LLAVE: ${{ secrets.RAILWAY_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$LLAVE" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keygen -y -f ~/.ssh/id_ed25519 > ~/.ssh/id_ed25519.pub
+
       - name: Abrir túnel privado (SSH) hacia MySQL
         run: |
           nohup railway connect MySQL --environment production --tunnel-only --port "$PUERTO_TUNEL" > tunel.log 2>&1 &
@@ -92,5 +101,5 @@ jobs:
         if: always()
         run: |
           pkill -f "railway connect" || true
-          rm -f "$RUNNER_TEMP/railway.cnf"
+          rm -f "$RUNNER_TEMP/railway.cnf" ~/.ssh/id_ed25519
           docker rm -f restauracion || true
