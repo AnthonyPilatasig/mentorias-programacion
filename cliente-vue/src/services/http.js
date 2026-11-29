@@ -2,7 +2,7 @@
 // Responsabilidades: URL base, encabezados, tiempo máximo, cancelación, validar response.ok
 // y convertir cualquier fallo en un ErrorApi con el formato ProblemDetails (RFC 9457) de la API.
 
-/** Vacío = mismo origen (la API sirve la app en /app/). En GitHub Pages apunta a la API local. */
+/** Vacío = mismo origen (la API sirve la app en /app/). En Netlify y GitHub Pages: URL pública de la API (VITE_API_URL). */
 export const API_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 export const MISMO_ORIGEN = API_URL === '';
 export const TIEMPO_MAXIMO_MS = 10_000;
@@ -53,8 +53,9 @@ export async function solicitar(ruta, { method = 'GET', json, etag, signal, time
       method,
       headers,
       body: json === undefined ? undefined : JSON.stringify(json),
-      // La cookie de sesión es SameSite=Strict: solo tiene sentido en el mismo origen.
-      credentials: MISMO_ORIGEN ? 'same-origin' : 'omit',
+      // Entre sitios (Netlify -> Railway) la cookie de sesión HttpOnly viaja con credentials: 'include';
+      // la API solo lo permite a los orígenes configurados en CORS.
+      credentials: MISMO_ORIGEN ? 'same-origin' : 'include',
       signal: senal,
     });
   } catch (error) {
@@ -65,7 +66,7 @@ export async function solicitar(ruta, { method = 'GET', json, etag, signal, time
     throw new ErrorApi(0, {
       codigo: 'sin_conexion',
       detail: navigator.onLine
-        ? 'No se pudo conectar con la API. Comprueba que esté en ejecución (docker compose up).'
+        ? 'No se pudo conectar con la API. Inténtalo de nuevo en unos segundos.'
         : 'Estás sin conexión. Esta acción necesita internet.',
     });
   }

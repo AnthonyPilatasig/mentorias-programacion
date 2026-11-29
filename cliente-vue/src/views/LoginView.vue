@@ -2,7 +2,6 @@
 import { reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import CampoTexto from '@/components/CampoTexto.vue';
-import { MISMO_ORIGEN } from '@/services/http.js';
 import { iniciarSesion } from '@/stores/sesion.js';
 
 const props = defineProps({
@@ -45,13 +44,7 @@ async function ingresar() {
   <section class="wrap seccion seccion--estrecha" aria-labelledby="titulo-pagina">
     <h1 id="titulo-pagina" tabindex="-1">Ingreso del mentor</h1>
 
-    <p v-if="!MISMO_ORIGEN" class="aviso aviso--info">
-      El panel solo está disponible al ejecutar el proyecto con Docker en
-      <code>http://localhost:8080/app/</code>: la cookie de sesión es <em>HttpOnly</em> y <em>SameSite=Strict</em>,
-      así que el navegador no la envía desde otro dominio.
-    </p>
-
-    <form v-else class="formulario" novalidate :aria-busy="enviando" @submit.prevent="ingresar">
+    <form class="formulario" novalidate :aria-busy="enviando" @submit.prevent="ingresar">
       <CampoTexto
         id="login-correo"
         v-model="form.correo"

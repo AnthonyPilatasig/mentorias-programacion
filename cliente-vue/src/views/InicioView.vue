@@ -1,7 +1,3 @@
-<script setup>
-import { API_URL, MISMO_ORIGEN } from '@/services/http.js';
-</script>
-
 <template>
   <section class="hero" aria-labelledby="titulo-pagina">
     <div class="wrap hero__contenido">
@@ -35,10 +31,5 @@ import { API_URL, MISMO_ORIGEN } from '@/services/http.js';
       <li><strong>Reserva un horario libre</strong>: la disponibilidad se consulta en vivo a la API.</li>
       <li><strong>Recibe la confirmación</strong>: el mentor revisa y confirma tu sesión desde su panel.</li>
     </ol>
-    <p v-if="!MISMO_ORIGEN" class="aviso aviso--info">
-      Estás viendo la versión publicada en GitHub Pages. Los datos vienen de la API en
-      <code>{{ API_URL }}</code>: ejecútala con <code>docker compose up</code> para reservar. El panel del mentor
-      solo funciona en <code>http://localhost:8080/app/</code> porque la cookie de sesión es <em>SameSite=Strict</em>.
-    </p>
   </section>
 </template>

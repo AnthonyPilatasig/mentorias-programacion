@@ -3,7 +3,7 @@ import pluginVue from 'eslint-plugin-vue';
 import globals from 'globals';
 
 export default [
-  { ignores: ['dist/**', 'dev-dist/**', 'coverage/**', 'playwright-report/**', 'test-results/**'] },
+  { ignores: ['dist/**', 'dev-dist/**', 'coverage/**', 'playwright-report*/**', 'test-results/**'] },
   js.configs.recommended,
   ...pluginVue.configs['flat/recommended'],
   {
@@ -24,7 +24,7 @@ export default [
     },
   },
   {
-    files: ['tests/**', 'playwright.config.js', 'vite.config.js', 'scripts/**'],
+    files: ['tests/**', 'playwright*.config.js', 'vite.config.js', 'scripts/**'],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
 ];

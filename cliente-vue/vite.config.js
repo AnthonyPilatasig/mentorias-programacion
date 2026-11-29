@@ -1,14 +1,15 @@
 import { fileURLToPath, URL } from 'node:url';
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import { VitePWA } from 'vite-plugin-pwa';
+import { encabezadosNetlify } from './scripts/encabezados-netlify.js';
 
 // Rutas de la API que el service worker puede guardar: solo el catálogo público.
 // Horarios, reservas y sesión van siempre a la red (datos cambiantes o personales).
 const esCatalogo = ({ url, request }) =>
   request.method === 'GET' && /^\/api\/mentorias(\/\d+)?$/.test(url.pathname);
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   // Base relativa: el mismo build funciona en localhost:8080/app/ y en GitHub Pages.
   base: './',
   resolve: {
@@ -20,6 +21,7 @@ export default defineConfig({
   },
   plugins: [
     vue(),
+    encabezadosNetlify(process.env.VITE_API_URL ?? loadEnv(mode, process.cwd(), 'VITE_').VITE_API_URL),
     VitePWA({
       registerType: 'prompt',
       injectRegister: false,
@@ -69,4 +71,4 @@ export default defineConfig({
     include: ['tests/unit/**/*.spec.js'],
     restoreMocks: true,
   },
-});
+}));

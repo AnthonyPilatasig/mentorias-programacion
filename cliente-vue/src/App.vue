@@ -36,7 +36,7 @@ router.afterEach(async (to, from, fallo) => {
   <footer class="pie">
     <div class="wrap">
       <p>Mentorías de código · Aplicaciones Web, Universidad Politécnica Salesiana.</p>
-      <p><a href="../">Sitio de la Unidad 1</a> · <a href="https://github.com/AnthonyPilatasig/mentorias-programacion">Código en GitHub</a></p>
+      <p><a href="https://anthonypilatasig.github.io/mentorias-programacion/">Sitio de la Unidad 1</a> · <a href="https://github.com/AnthonyPilatasig/mentorias-programacion">Código en GitHub</a></p>
     </div>
   </footer>
   <ActualizacionPwa />

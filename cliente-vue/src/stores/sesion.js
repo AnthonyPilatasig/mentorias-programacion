@@ -3,7 +3,6 @@
 // Los datos se exponen en solo lectura y solo estas funciones pueden modificarlos.
 import { readonly, reactive } from 'vue';
 import { sesionApi } from '@/services/api.js';
-import { MISMO_ORIGEN } from '@/services/http.js';
 
 const estado = reactive({ usuario: null, verificada: false });
 let verificacion = null;
@@ -13,10 +12,6 @@ export const sesion = readonly(estado);
 /** Pregunta a la API (una sola vez) si hay una sesión activa. */
 export function verificarSesion() {
   if (estado.verificada) return Promise.resolve(estado.usuario);
-  if (!MISMO_ORIGEN) {
-    estado.verificada = true;
-    return Promise.resolve(null);
-  }
   verificacion ??= sesionApi
     .actual()
     .then((usuario) => (estado.usuario = usuario))
