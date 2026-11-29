@@ -20,6 +20,7 @@ Navegador ──HTTPS──> Netlify (CDN: HTML/JS/CSS, CSP, HSTS)
 
 | Variable | Valor |
 |---|---|
+| `RAILWAY_DOCKERFILE_PATH` | `backend/Dockerfile` (Railway construye la imagen con este Dockerfile) |
 | `ASPNETCORE_ENVIRONMENT` | `Production` (logs JSON, sin migrar al iniciar) |
 | `ASPNETCORE_FORWARDEDHEADERS_ENABLED` | `true` (HTTPS e IP real detrás del proxy) |
 | `ConnectionStrings__Mentorias` | `server=${{MySQL.MYSQLHOST}};port=${{MySQL.MYSQLPORT}};database=${{MySQL.MYSQLDATABASE}};user=mentorias_app;password=${{shared.DB_APP_PASSWORD}}` |
@@ -28,6 +29,14 @@ Navegador ──HTTPS──> Netlify (CDN: HTML/JS/CSS, CSP, HSTS)
 | `Cors__Origenes__1` | URL de Netlify, sin `/` final |
 | `Sesion__EntreSitios` | `true` |
 | `Mentor__Correo` / `Mentor__Password` | cuenta del mentor (contraseña fuerte) |
+
+**Railway → `api` → Settings → Deploy** (se configura una vez en el panel; el formato `railway.json` quedó obsoleto en Railway):
+
+| Ajuste | Valor |
+|---|---|
+| Pre-deploy command | `dotnet Mentorias.Api.dll --migrar` |
+| Healthcheck Path | `/health` (timeout 180 s) |
+| Restart Policy | On Failure, 5 reintentos |
 
 `DB_APP_PASSWORD` es una *shared variable* del proyecto generada al azar (≥ 16 caracteres). `PORT` la inyecta Railway y la API la lee al arrancar.
 

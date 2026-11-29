@@ -1,6 +1,7 @@
 name: Despliegue a producción (Railway + Netlify)
 
 # Flujo reproducible: secretos → pruebas → API (Railway) → front-end (Netlify) → verificación en producción.
+# Railway: RAILWAY_DOCKERFILE_PATH, pre-deploy y health check se describen en docs/DESPLIEGUE.md.
 # Reversión: "Run workflow" con el commit estable anterior en "ref" vuelve a publicar esa versión
 # por el mismo camino (pruebas incluidas). Ver docs/DESPLIEGUE.md.
 on:
