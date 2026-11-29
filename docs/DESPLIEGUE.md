@@ -1,0 +1,81 @@
+# Despliegue en producción (Unidad 4)
+
+| Componente | Plataforma | URL |
+|---|---|---|
+| Front-end (Vue 3 SPA/PWA) | Netlify | `FRONT_URL` (variable de GitHub) |
+| API (ASP.NET Core 10, Docker) | Railway | `API_URL` (variable de GitHub) · documentación en `/docs` |
+| Base de datos (MySQL 8) | Railway, solo red privada | `mysql.railway.internal:3306` |
+
+```
+Navegador ──HTTPS──> Netlify (CDN: HTML/JS/CSS, CSP, HSTS)
+    │
+    └──HTTPS + CORS + cookie de sesión (SameSite=None; Secure; Partitioned)──> Railway: API
+                                                                                     │ red privada
+                                                                                     └──> MySQL (usuario mentorias_app: solo SELECT/INSERT/UPDATE/DELETE)
+```
+
+## 1. Configuración por entorno (sin secretos en el repositorio)
+
+**Railway → servicio `api` → Variables** (los valores entre `${{ }}` son referencias de Railway, no texto copiado):
+
+| Variable | Valor |
+|---|---|
+| `ASPNETCORE_ENVIRONMENT` | `Production` (logs JSON, sin migrar al iniciar) |
+| `ASPNETCORE_FORWARDEDHEADERS_ENABLED` | `true` (HTTPS e IP real detrás del proxy) |
+| `ConnectionStrings__Mentorias` | `server=${{MySQL.MYSQLHOST}};port=${{MySQL.MYSQLPORT}};database=${{MySQL.MYSQLDATABASE}};user=mentorias_app;password=${{shared.DB_APP_PASSWORD}}` |
+| `ConnectionStrings__Migraciones` | `server=${{MySQL.MYSQLHOST}};port=${{MySQL.MYSQLPORT}};database=${{MySQL.MYSQLDATABASE}};user=root;password=${{MySQL.MYSQLPASSWORD}}` (solo la usa el pre-deploy) |
+| `Cors__Origenes__0` | `https://anthonypilatasig.github.io` |
+| `Cors__Origenes__1` | URL de Netlify, sin `/` final |
+| `Sesion__EntreSitios` | `true` |
+| `Mentor__Correo` / `Mentor__Password` | cuenta del mentor (contraseña fuerte) |
+
+`DB_APP_PASSWORD` es una *shared variable* del proyecto generada al azar (≥ 16 caracteres). `PORT` la inyecta Railway y la API la lee al arrancar.
+
+**GitHub → Settings → Secrets and variables → Actions**
+
+| Tipo | Nombre | Para qué |
+|---|---|---|
+| Secret | `RAILWAY_TOKEN` | token de **proyecto** (solo puede desplegar este proyecto) |
+| Secret | `NETLIFY_AUTH_TOKEN`, `NETLIFY_SITE_ID` | publicar el front-end |
+| Secret | `MENTOR_CORREO`, `MENTOR_PASSWORD` | prueba de humo del inicio de sesión |
+| Variable | `API_URL`, `FRONT_URL`, `RAILWAY_SERVICE` | URLs públicas y nombre del servicio (no son secretos) |
+
+## 2. Flujo reproducible (`.github/workflows/despliegue.yml`)
+
+Cada push a `main` ejecuta:
+
+1. **gitleaks**: revisa todo el historial en busca de credenciales.
+2. **Pruebas**: xUnit + Testcontainers (API y MySQL reales), ESLint, Vitest, build y Playwright E2E con `docker compose`.
+3. **API → Railway**: `railway up` construye `backend/Dockerfile`. El *pre-deploy* `dotnet Mentorias.Api.dll --migrar` aplica las migraciones con la cuenta administradora y asegura `mentorias_app` con privilegios mínimos. Después, Railway solo activa la versión nueva si `/health` responde; mientras tanto la anterior sigue atendiendo.
+4. El pipeline espera a que `/health` devuelva `"version":"<commit>"`.
+5. **Front → Netlify**: build con `VITE_API_URL` del entorno, despliegue *borrador* con URL única, prueba de humo (HTML, CSP y HSTS) y recién entonces `--prod`.
+6. **Verificación en producción**: HSTS, CORS permitido y CORS rechazado, Playwright contra Netlify (catálogo, horarios e inicio de sesión entre sitios), **k6** (latencia p95 y tasa de errores) y **Lighthouse** (rendimiento, accesibilidad y LCP). Los resultados quedan como artefacto `evidencias-produccion`.
+
+Local, con la misma forma que producción: `docker compose up --build` (servicios `db` → `migrar` → `api`).
+
+## 3. Estrategia de reversión
+
+Las migraciones son **aditivas** (solo agregan tablas o columnas), así que el código anterior sigue funcionando con el esquema nuevo.
+
+| Situación | Acción |
+|---|---|
+| El health check de la versión nueva falla | Automático: Railway no la activa y la anterior sigue en servicio. |
+| Error detectado después de publicar | GitHub → Actions → *Despliegue a producción* → **Run workflow** con `ref` = commit estable anterior (`git log --oneline`). Vuelve a pasar pruebas y verificación. |
+| Revertir de inmediato sin esperar al pipeline | Railway → Deployments → despliegue anterior → **Redeploy**. Netlify → Deploys → despliegue anterior → **Publish deploy**. |
+| Dejar el historial coherente | `git revert <commit>` + push (dispara el pipeline normal). |
+
+## 4. Base de datos: acceso y respaldo
+
+* MySQL **sin TCP proxy público**: solo es accesible por la red privada de Railway.
+* La API usa `mentorias_app` (SELECT, INSERT, UPDATE, DELETE). No puede crear, alterar ni borrar tablas, y la prueba `MinimoPrivilegioTests` lo comprueba.
+* El contenedor de la API no guarda estado: los adjuntos, las sesiones y las claves de cifrado están en MySQL, así que **el respaldo de la base de datos cubre todo**.
+* **Respaldo programado**: Railway → MySQL → Backups → *Daily* (retención 6 días). Restaurar: elegir la fecha → **Restore** → **Deploy**.
+* **Respaldo lógico manual** (por ejemplo antes de un cambio grande): activar el TCP proxy de MySQL temporalmente y ejecutar
+  `docker run --rm mysql:8.4 mysqldump -h <host-proxy> -P <puerto> -u root -p --single-transaction --routines railway > respaldo.sql`.
+  Después, **desactivar el proxy**. Para comprobar que se puede restaurar: `docker compose up -d db` y luego `docker compose exec -T db mysql -uroot -proot_dev mentorias < respaldo.sql`.
+
+## 5. Observabilidad
+
+* `GET /health/live`: el proceso responde. `GET /health`: además MySQL responde e informa la versión desplegada.
+* Logs JSON en Railway → servicio → *Logs*: una línea por petición (método, ruta, estado y duración, sin cookies ni cuerpos), además de errores con `traceId`, que también recibe el cliente en cada ProblemDetails.
+* Métricas de CPU y memoria: Railway → servicio → *Metrics*.

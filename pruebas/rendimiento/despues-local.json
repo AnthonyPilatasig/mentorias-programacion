@@ -1,0 +1,155 @@
+{
+    "metrics": {
+        "http_req_sending": {
+            "avg": 0.029480831506849287,
+            "med": 0.0203405,
+            "p(90)": 0.06255229999999999,
+            "p(95)": 0.07586659999999998,
+            "max": 0.730393
+        },
+        "iterations": {
+            "count": 730,
+            "rate": 16.01938312916086
+        },
+        "http_reqs": {
+            "count": 2920,
+            "rate": 64.07753251664344
+        },
+        "data_received": {
+            "count": 1739239,
+            "rate": 38166.48752627206
+        },
+        "iteration_duration": {
+            "avg": 1044.4648242863004,
+            "med": 1037.7792075,
+            "p(90)": 1069.3362784,
+            "p(95)": 1079.2513009499999,
+            "max": 1267.075701
+        },
+        "http_req_waiting": {
+            "p(90)": 16.4372122,
+            "p(95)": 20.28959594999999,
+            "max": 137.161655,
+            "avg": 10.39680353253421,
+            "med": 8.7520955
+        },
+        "http_req_receiving": {
+            "avg": 0.257732818150685,
+            "med": 0.18863249999999998,
+            "p(90)": 0.36738729999999986,
+            "p(95)": 0.6682161999999997,
+            "max": 13.692963
+        },
+        "data_sent": {
+            "count": 408070,
+            "rate": 8954.83516920092
+        },
+        "http_req_blocked": {
+            "p(90)": 0.010121799999999999,
+            "p(95)": 0.01216699999999999,
+            "max": 11.258812,
+            "avg": 0.04491395787671254,
+            "med": 0.0067434999999999995
+        },
+        "vus": {
+            "value": 3,
+            "min": 2,
+            "max": 20
+        },
+        "vus_max": {
+            "min": 20,
+            "max": 20,
+            "value": 20
+        },
+        "checks": {
+            "passes": 2920,
+            "fails": 0,
+            "value": 1
+        },
+        "http_req_failed": {
+            "passes": 0,
+            "fails": 2920,
+            "thresholds": {
+                "rate<0.01": false
+            },
+            "value": 0
+        },
+        "http_req_duration": {
+            "avg": 10.684017182191795,
+            "med": 9.029642500000001,
+            "p(90)": 16.845542299999998,
+            "p(95)": 20.715951,
+            "max": 137.738199,
+            "thresholds": {
+                "p(95)<800": false
+            }
+        },
+        "http_req_duration{endpoint:catalogo}": {
+            "max": 37.998498,
+            "avg": 9.647352468493153,
+            "med": 8.069491500000002,
+            "p(90)": 15.4568234,
+            "p(95)": 18.968823699999994,
+            "thresholds": {
+                "p(95)<500": false
+            }
+        },
+        "http_req_connecting": {
+            "max": 11.015546,
+            "avg": 0.03343164143835617,
+            "med": 0,
+            "p(90)": 0,
+            "p(95)": 0
+        },
+        "http_req_duration{expected_response:true}": {
+            "med": 9.029642500000001,
+            "p(90)": 16.845542299999998,
+            "p(95)": 20.715951,
+            "max": 137.738199,
+            "avg": 10.684017182191795
+        },
+        "http_req_tls_handshaking": {
+            "avg": 0,
+            "med": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "max": 0
+        }
+    },
+    "root_group": {
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {},
+        "checks": {
+            "catálogo 200": {
+                "name": "catálogo 200",
+                "path": "::catálogo 200",
+                "id": "1e3d46227e39b4a91c99f401c30df5f0",
+                "passes": 730,
+                "fails": 0
+            },
+            "detalle 200": {
+                "fails": 0,
+                "name": "detalle 200",
+                "path": "::detalle 200",
+                "id": "b213a430f302c6ed46dcbdeb9f053b4a",
+                "passes": 730
+            },
+            "horarios 200": {
+                "path": "::horarios 200",
+                "id": "c6559b5daa8101d8a65f8cde3d9dea87",
+                "passes": 730,
+                "fails": 0,
+                "name": "horarios 200"
+            },
+            "health 200": {
+                "fails": 0,
+                "name": "health 200",
+                "path": "::health 200",
+                "id": "8e4f90a842a57472549a6b2cf699032d",
+                "passes": 730
+            }
+        },
+        "name": ""
+    }
+}
