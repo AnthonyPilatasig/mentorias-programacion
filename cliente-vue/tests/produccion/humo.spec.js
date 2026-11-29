@@ -4,10 +4,17 @@ import { expect, test } from '@playwright/test';
 const API = (process.env.API_URL ?? '').replace(/\/$/, '');
 const ir = (page, ruta) => page.goto(`./#${ruta}`);
 
+// Netlify inyecta en el plan gratuito su script /.netlify/scripts/hud, que intenta ejecutar código
+// inline; nuestra CSP (script-src 'self') lo bloquea a propósito. Ese es el único error tolerado:
+// el pipeline comprueba aparte que nuestro index.html no tenga scripts inline.
+const SCRIPT_INYECTADO_POR_NETLIFY = /^Executing inline script violates the following Content Security Policy directive 'script-src 'self''/;
+
 /** Errores de consola (CORS, CSP, red) durante la prueba. */
 function erroresDeConsola(page) {
   const errores = [];
-  page.on('console', (m) => m.type() === 'error' && errores.push(m.text()));
+  page.on('console', (m) => {
+    if (m.type() === 'error' && !SCRIPT_INYECTADO_POR_NETLIFY.test(m.text())) errores.push(m.text());
+  });
   return errores;
 }
 
