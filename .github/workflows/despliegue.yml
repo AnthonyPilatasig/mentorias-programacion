@@ -112,19 +112,27 @@ jobs:
         env:
           VITE_API_URL: ${{ vars.API_URL }}
         run: npm run build
-      - name: Despliegue de prueba (borrador con URL única)
-        id: borrador
+      - name: Verificar el build antes de publicar
         run: |
-          netlify deploy --no-build --dir dist --site "$NETLIFY_SITE_ID" --message "Borrador ${{ needs.api.outputs.version }}" --json > borrador.json
-          echo "url=$(node -p "require('./borrador.json').deploy_url")" >> "$GITHUB_OUTPUT"
-      - name: Prueba de humo del borrador (HTML, CSP y HSTS)
-        run: |
-          curl -fsS "${{ steps.borrador.outputs.url }}/" | grep -q '<div id="app">'
-          curl -fsSI "${{ steps.borrador.outputs.url }}/" | tee encabezados.txt
-          grep -qi '^content-security-policy:.*connect-src' encabezados.txt
-          grep -qi '^strict-transport-security:' encabezados.txt
+          grep -q '<div id="app">' dist/index.html
+          grep -q "connect-src 'self' ${{ vars.API_URL }}" dist/_headers
+          grep -rqF "${{ vars.API_URL }}" dist/assets/
+      - name: Recordar la versión publicada (para revertir)
+        id: anterior
+        run: echo "deploy=$(netlify api getSite --data "{\"site_id\":\"$NETLIFY_SITE_ID\"}" | jq -r '.published_deploy.id // empty')" >> "$GITHUB_OUTPUT"
       - name: Publicar en producción
         run: netlify deploy --no-build --dir dist --site "$NETLIFY_SITE_ID" --prod --message "Producción ${{ needs.api.outputs.version }}"
+      - name: Prueba de humo en producción (HTML, CSP y HSTS)
+        run: |
+          curl -fsS "${{ vars.FRONT_URL }}" | grep -q '<div id="app">'
+          curl -fsSI "${{ vars.FRONT_URL }}" | tee encabezados.txt
+          grep -qi "^content-security-policy:.*connect-src 'self' ${{ vars.API_URL }}" encabezados.txt
+          grep -qi '^strict-transport-security:' encabezados.txt
+      - name: Reversión automática si la prueba de humo falla
+        if: failure() && steps.anterior.outputs.deploy != ''
+        run: |
+          netlify api restoreSiteDeploy --data "{\"site_id\":\"$NETLIFY_SITE_ID\",\"deploy_id\":\"${{ steps.anterior.outputs.deploy }}\"}" > /dev/null
+          echo "::error::Se restauró la versión anterior del front-end (${{ steps.anterior.outputs.deploy }})."
 
   verificacion:
     name: Verificación en producción (integración, seguridad y rendimiento)

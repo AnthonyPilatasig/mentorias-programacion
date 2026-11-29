@@ -57,7 +57,7 @@ Cada push a `main` ejecuta:
 2. **Pruebas**: xUnit + Testcontainers (API y MySQL reales), ESLint, Vitest, build y Playwright E2E con `docker compose`.
 3. **API → Railway**: `railway up` construye `backend/Dockerfile`. El *pre-deploy* `dotnet Mentorias.Api.dll --migrar` aplica las migraciones con la cuenta administradora y asegura `mentorias_app` con privilegios mínimos. Después, Railway solo activa la versión nueva si `/health` responde; mientras tanto la anterior sigue atendiendo.
 4. El pipeline espera a que `/health` devuelva `"version":"<commit>"`.
-5. **Front → Netlify**: build con `VITE_API_URL` del entorno, despliegue *borrador* con URL única, prueba de humo (HTML, CSP y HSTS) y recién entonces `--prod`.
+5. **Front → Netlify**: build con `VITE_API_URL` del entorno y verificación del build (CSP con la URL de la API); se recuerda el despliegue publicado, se publica con `--prod` y se hace la prueba de humo (HTML, CSP y HSTS). **Si falla, se restaura automáticamente el despliegue anterior** (`restoreSiteDeploy`).
 6. **Verificación en producción**: HSTS, CORS permitido y CORS rechazado, Playwright contra Netlify (catálogo, horarios e inicio de sesión entre sitios), **k6** (latencia p95 y tasa de errores) y **Lighthouse** (rendimiento, accesibilidad y LCP). Los resultados quedan como artefacto `evidencias-produccion`.
 
 Local, con la misma forma que producción: `docker compose up --build` (servicios `db` → `migrar` → `api`).
@@ -69,6 +69,7 @@ Las migraciones son **aditivas** (solo agregan tablas o columnas), así que el c
 | Situación | Acción |
 |---|---|
 | El health check de la versión nueva falla | Automático: Railway no la activa y la anterior sigue en servicio. |
+| La prueba de humo del front-end falla | Automático: el pipeline restaura en Netlify el despliegue publicado anterior. |
 | Error detectado después de publicar | GitHub → Actions → *Despliegue a producción* → **Run workflow** con `ref` = commit estable anterior (`git log --oneline`). Vuelve a pasar pruebas y verificación. |
 | Revertir de inmediato sin esperar al pipeline | Railway → Deployments → despliegue anterior → **Redeploy**. Netlify → Deploys → despliegue anterior → **Publish deploy**. |
 | Dejar el historial coherente | `git revert <commit>` + push (dispara el pipeline normal). |
