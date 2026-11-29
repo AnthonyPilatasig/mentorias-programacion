@@ -115,7 +115,8 @@ jobs:
       - name: Verificar el build antes de publicar
         run: |
           grep -q '<div id="app">' dist/index.html
-          ! grep -P '<script(?![^>]*ssrc=)' dist/index.html   # ningún script inline propio (CSP script-src 'self')
+          # Ningún script inline propio (la CSP es script-src 'self').
+          if grep -P '<script(?![^>]*\ssrc=)' dist/index.html; then echo "::error::Script inline en index.html"; exit 1; fi
           grep -q "connect-src 'self' ${{ vars.API_URL }}" dist/_headers
           grep -rqF "${{ vars.API_URL }}" dist/assets/
       - name: Recordar la versión publicada (para revertir)
