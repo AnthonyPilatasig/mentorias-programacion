@@ -49,9 +49,11 @@ jobs:
       # El túnel SSH necesita un token de workspace (el de proyecto no puede abrir SSH); solo este paso lo usa.
       - name: Abrir túnel privado (SSH) hacia MySQL
         env:
-          RAILWAY_TOKEN: ''
           RAILWAY_API_TOKEN: ${{ secrets.RAILWAY_API_TOKEN }}
         run: |
+          unset RAILWAY_TOKEN
+          # La llave pública debe estar registrada en el workspace (idempotente: si ya existe, sigue).
+          railway ssh keys add --key ~/.ssh/id_ed25519.pub --name github-actions-respaldo 2>&1 | tail -3 || true
           nohup railway connect MySQL --project "${{ vars.RAILWAY_PROJECT_ID }}" --environment production \
             --tunnel-only --port "$PUERTO_TUNEL" > tunel.log 2>&1 &
           for i in $(seq 1 45); do
