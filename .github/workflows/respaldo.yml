@@ -1,0 +1,96 @@
+name: Respaldo de la base de datos (cifrado y verificado)
+
+# El plan de prueba de Railway no permite respaldos nativos, así que se hace un respaldo lógico propio:
+# túnel SSH cifrado hacia la base privada (sin activar acceso público) → mysqldump → prueba de
+# restauración en un MySQL temporal → cifrado AES-256 → artefacto de GitHub con retención de 14 días.
+on:
+  schedule:
+    - cron: '0 8 * * *'   # todos los días a las 03:00 (hora de Ecuador)
+  workflow_dispatch:
+
+concurrency:
+  group: respaldo
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  respaldo:
+    name: mysqldump, restauración de prueba y cifrado
+    if: vars.API_URL != ''
+    runs-on: ubuntu-latest
+    env:
+      RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+      PUERTO_TUNEL: 13306
+    steps:
+      - name: Instalar Railway CLI
+        run: npm install -g @railway/cli@5
+
+      - name: Credenciales de MySQL (enmascaradas en los logs)
+        run: |
+          railway variable list --service MySQL --environment production --json > variables.json
+          clave=$(jq -r .MYSQLPASSWORD variables.json)
+          echo "::add-mask::$clave"
+          echo "BASE_DATOS=$(jq -r .MYSQLDATABASE variables.json)" >> "$GITHUB_ENV"
+          umask 077
+          printf '[client]\nuser=root\npassword="%s"\nhost=127.0.0.1\nport=%s\n' "$clave" "$PUERTO_TUNEL" > "$RUNNER_TEMP/railway.cnf"
+          rm variables.json
+
+      - name: Abrir túnel privado (SSH) hacia MySQL
+        run: |
+          nohup railway connect MySQL --environment production --tunnel-only --port "$PUERTO_TUNEL" > tunel.log 2>&1 &
+          for i in $(seq 1 45); do
+            nc -z 127.0.0.1 "$PUERTO_TUNEL" && { echo "Túnel abierto"; exit 0; }
+            sleep 2
+          done
+          cat tunel.log
+          exit 1
+
+      - name: Respaldo lógico (consistente, sin bloquear la API)
+        run: |
+          docker run --rm --network host -v "$RUNNER_TEMP/railway.cnf:/railway.cnf:ro" mysql:8.4 \
+            mysqldump --defaults-extra-file=/railway.cnf --single-transaction --routines --triggers \
+            --set-gtid-purged=OFF --no-tablespaces "$BASE_DATOS" | gzip -9 > respaldo.sql.gz
+          ls -lh respaldo.sql.gz
+          test "$(gzip -dc respaldo.sql.gz | grep -c 'CREATE TABLE')" -ge 8
+
+      - name: Prueba de restauración en un MySQL temporal
+        run: |
+          docker run -d --name restauracion -e MYSQL_ROOT_PASSWORD=prueba -e MYSQL_DATABASE=restaurada mysql:8.4
+          for i in $(seq 1 60); do docker exec restauracion mysqladmin ping -uroot -pprueba --silent 2>/dev/null && break; sleep 2; done
+          sleep 5
+          gzip -dc respaldo.sql.gz | docker exec -i restauracion mysql -uroot -pprueba restaurada
+          docker exec restauracion mysql -uroot -pprueba -N restaurada -e "
+            SELECT 'tablas', COUNT(*) FROM information_schema.tables WHERE table_schema='restaurada';
+            SELECT 'mentorias', COUNT(*) FROM Mentorias;
+            SELECT 'reservas', COUNT(*) FROM Reservas;
+            SELECT 'migraciones', COUNT(*) FROM __EFMigrationsHistory;" | tee verificacion.txt
+          grep -qP '^mentorias\t6$' verificacion.txt
+
+      - name: Cifrar (AES-256, clave en GitHub Secrets)
+        env:
+          CLAVE_RESPALDO: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          test -n "$CLAVE_RESPALDO"
+          nombre="respaldo-$(date -u +%Y%m%d-%H%M).sql.gz.enc"
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:CLAVE_RESPALDO -in respaldo.sql.gz -out "$nombre"
+          sha256sum "$nombre" > "$nombre.sha256"
+          rm respaldo.sql.gz
+          echo "ARCHIVO=$nombre" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: respaldo-mysql
+          path: |
+            ${{ env.ARCHIVO }}
+            ${{ env.ARCHIVO }}.sha256
+            verificacion.txt
+          retention-days: 14
+
+      - name: Cerrar túnel y borrar credenciales
+        if: always()
+        run: |
+          pkill -f "railway connect" || true
+          rm -f "$RUNNER_TEMP/railway.cnf"
+          docker rm -f restauracion || true

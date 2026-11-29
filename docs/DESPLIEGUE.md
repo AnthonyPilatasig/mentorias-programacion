@@ -69,10 +69,16 @@ Las migraciones son **aditivas** (solo agregan tablas o columnas), así que el c
 * MySQL **sin TCP proxy público**: solo es accesible por la red privada de Railway.
 * La API usa `mentorias_app` (SELECT, INSERT, UPDATE, DELETE). No puede crear, alterar ni borrar tablas, y la prueba `MinimoPrivilegioTests` lo comprueba.
 * El contenedor de la API no guarda estado: los adjuntos, las sesiones y las claves de cifrado están en MySQL, así que **el respaldo de la base de datos cubre todo**.
-* **Respaldo programado**: Railway → MySQL → Backups → *Daily* (retención 6 días). Restaurar: elegir la fecha → **Restore** → **Deploy**.
-* **Respaldo lógico manual** (por ejemplo antes de un cambio grande): activar el TCP proxy de MySQL temporalmente y ejecutar
-  `docker run --rm mysql:8.4 mysqldump -h <host-proxy> -P <puerto> -u root -p --single-transaction --routines railway > respaldo.sql`.
-  Después, **desactivar el proxy**. Para comprobar que se puede restaurar: `docker compose up -d db` y luego `docker compose exec -T db mysql -uroot -proot_dev mentorias < respaldo.sql`.
+* **Respaldo automático diario** (`.github/workflows/respaldo.yml`, 03:00 hora de Ecuador, o con *Run workflow*): el plan de prueba de Railway no incluye respaldos nativos (requieren el plan Pro). Por eso se usa un respaldo lógico propio:
+  1. `railway connect MySQL --tunnel-only` abre un túnel SSH cifrado hacia la base **sin activar acceso público**.
+  2. `mysqldump --single-transaction` saca una copia consistente sin bloquear la API.
+  3. **Prueba de restauración**: se carga en un MySQL temporal y se comprueban las tablas, las 6 mentorías y el historial de migraciones.
+  4. Se cifra con AES-256 (`BACKUP_PASSPHRASE` en GitHub Secrets) y se guarda como artefacto `respaldo-mysql` durante 14 días.
+* **Restaurar en producción**:
+  1. Descargar el artefacto y descifrarlo: `openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in respaldo-AAAAMMDD-HHMM.sql.gz.enc -out respaldo.sql.gz` (pide la clave).
+  2. Abrir el túnel con `railway connect MySQL --tunnel-only --port 13306`.
+  3. Cargar: `gzip -dc respaldo.sql.gz | docker run -i --rm --network host mysql:8.4 mysql -h127.0.0.1 -P13306 -uroot -p railway`.
+  4. Comprobar `/health` y el catálogo.
 
 ## 5. Observabilidad
 
