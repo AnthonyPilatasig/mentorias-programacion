@@ -45,9 +45,11 @@ Navegador ──HTTPS──> Netlify (CDN: HTML/JS/CSS, CSP, HSTS)
 | Tipo | Nombre | Para qué |
 |---|---|---|
 | Secret | `RAILWAY_TOKEN` | token de **proyecto** (solo puede desplegar este proyecto) |
+| Secret | `RAILWAY_API_TOKEN`, `RAILWAY_SSH_KEY` | solo para el túnel SSH del respaldo (el token de proyecto no puede abrir SSH) |
+| Secret | `BACKUP_PASSPHRASE` | cifrado AES-256 de los respaldos |
 | Secret | `NETLIFY_AUTH_TOKEN`, `NETLIFY_SITE_ID` | publicar el front-end |
 | Secret | `MENTOR_CORREO`, `MENTOR_PASSWORD` | prueba de humo del inicio de sesión |
-| Variable | `API_URL`, `FRONT_URL`, `RAILWAY_SERVICE` | URLs públicas y nombre del servicio (no son secretos) |
+| Variable | `API_URL`, `FRONT_URL`, `RAILWAY_SERVICE`, `RAILWAY_PROJECT_ID` | URLs públicas y nombre del servicio (no son secretos) |
 
 ## 2. Flujo reproducible (`.github/workflows/despliegue.yml`)
 
