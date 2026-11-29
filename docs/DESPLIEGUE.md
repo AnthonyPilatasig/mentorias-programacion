@@ -45,7 +45,7 @@ Navegador ──HTTPS──> Netlify (CDN: HTML/JS/CSS, CSP, HSTS)
 | Tipo | Nombre | Para qué |
 |---|---|---|
 | Secret | `RAILWAY_TOKEN` | token de **proyecto** (solo puede desplegar este proyecto) |
-| Secret | `RAILWAY_API_TOKEN`, `RAILWAY_SSH_KEY` | solo para el túnel SSH del respaldo (el token de proyecto no puede abrir SSH) |
+| Secret | `RAILWAY_API_TOKEN`, `RAILWAY_SSH_KEY` | túnel SSH del workflow de respaldo (programación desactivada; ver sección 4) |
 | Secret | `BACKUP_PASSPHRASE` | cifrado AES-256 de los respaldos |
 | Secret | `NETLIFY_AUTH_TOKEN`, `NETLIFY_SITE_ID` | publicar el front-end |
 | Secret | `MENTOR_CORREO`, `MENTOR_PASSWORD` | prueba de humo del inicio de sesión |
@@ -81,15 +81,16 @@ Las migraciones son **aditivas** (solo agregan tablas o columnas), así que el c
 * MySQL **sin TCP proxy público**: solo es accesible por la red privada de Railway.
 * La API usa `mentorias_app` (SELECT, INSERT, UPDATE, DELETE). No puede crear, alterar ni borrar tablas, y la prueba `MinimoPrivilegioTests` lo comprueba.
 * El contenedor de la API no guarda estado: los adjuntos, las sesiones y las claves de cifrado están en MySQL, así que **el respaldo de la base de datos cubre todo**.
-* **Respaldo automático diario** (`.github/workflows/respaldo.yml`, 03:00 hora de Ecuador, o con *Run workflow*): el plan de prueba de Railway no incluye respaldos nativos (requieren el plan Pro). Por eso se usa un respaldo lógico propio:
-  1. `railway connect MySQL --tunnel-only` abre un túnel SSH cifrado hacia la base **sin activar acceso público**.
+* **Respaldo** (`scripts/respaldo.sh`): el plan de prueba de Railway no incluye respaldos nativos (crear respaldos y programarlos requiere el plan Pro). Por eso se usa un respaldo lógico propio que **no expone la base a internet**:
+  1. `railway connect MySQL --tunnel-only` abre un túnel SSH cifrado hacia la red privada, con una llave SSH dedicada registrada en Railway.
   2. `mysqldump --single-transaction` saca una copia consistente sin bloquear la API.
-  3. **Prueba de restauración**: se carga en un MySQL temporal y se comprueban las tablas, las 6 mentorías y el historial de migraciones.
-  4. Se cifra con AES-256 (`BACKUP_PASSPHRASE` en GitHub Secrets) y se guarda como artefacto `respaldo-mysql` durante 14 días.
+  3. **Prueba de restauración**: se carga en un MySQL temporal y se cuentan tablas y filas (última: 9 tablas, 6 mentorías, 1 mentor, 2 migraciones).
+  4. Se cifra con AES-256 (PBKDF2, 200 000 iteraciones), se guarda su huella SHA-256 y se borra la copia sin cifrar. Los respaldos nunca entran al repositorio (`.gitignore`).
+  * El workflow `respaldo.yml` hace lo mismo en GitHub Actions, pero su programación diaria está **desactivada**: el CLI de Railway no detecta la llave SSH en el runner con un token de workspace. Automatizarlo está en el plan de mejora (Railway Pro con respaldos nativos, o resolver la llave en CI).
 * **Restaurar en producción**:
-  1. Descargar el artefacto y descifrarlo: `openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in respaldo-AAAAMMDD-HHMM.sql.gz.enc -out respaldo.sql.gz` (pide la clave).
-  2. Abrir el túnel con `railway connect MySQL --tunnel-only --port 13306`.
-  3. Cargar: `gzip -dc respaldo.sql.gz | docker run -i --rm --network host mysql:8.4 mysql -h127.0.0.1 -P13306 -uroot -p railway`.
+  1. Descifrar: `openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in respaldo-produccion-AAAAMMDD-HHMM.sql.gz.enc -out respaldo.sql.gz` (pide la clave).
+  2. Abrir el túnel: `railway connect MySQL --tunnel-only --port 13306`.
+  3. Cargar: `gzip -dc respaldo.sql.gz | docker run -i --rm mysql:8.4 mysql -h host.docker.internal -P13306 -uroot -p railway`.
   4. Comprobar `/health` y el catálogo.
 
 ## 5. Observabilidad

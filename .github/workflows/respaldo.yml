@@ -3,9 +3,10 @@ name: Respaldo de la base de datos (cifrado y verificado)
 # El plan de prueba de Railway no permite respaldos nativos, así que se hace un respaldo lógico propio:
 # túnel SSH cifrado hacia la base privada (sin activar acceso público) → mysqldump → prueba de
 # restauración en un MySQL temporal → cifrado AES-256 → artefacto de GitHub con retención de 14 días.
+# Programación diaria desactivada: Railway CLI no detecta la llave SSH en el runner con el token de
+# workspace. Mientras tanto el respaldo se hace con scripts/respaldo.sh (mismo procedimiento).
+# Para reactivar: on.schedule cron '0 8 * * *' (03:00 hora de Ecuador).
 on:
-  schedule:
-    - cron: '0 8 * * *'   # todos los días a las 03:00 (hora de Ecuador)
   workflow_dispatch:
 
 concurrency:

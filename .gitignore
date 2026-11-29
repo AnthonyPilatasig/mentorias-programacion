@@ -46,3 +46,9 @@ temp/
 TestResults/
 App_Data/
 *.trx
+
+# Respaldos de la base de datos (cifrados, nunca al repositorio)
+respaldos/
+*.sql
+*.sql.gz
+*.sql.gz.enc
