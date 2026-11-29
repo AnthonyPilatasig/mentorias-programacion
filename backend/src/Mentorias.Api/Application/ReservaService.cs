@@ -10,7 +10,7 @@ namespace Mentorias.Api.Application;
 /// se delegan en funciones puras (Validadores, Agenda, ReglasReserva, Mapeos).
 /// </summary>
 public sealed class ReservaService(
-    MentoriasDbContext db, INotificadorReservas notificador, IAlmacenArchivos almacen, TimeProvider reloj)
+    MentoriasDbContext db, INotificadorReservas notificador, TimeProvider reloj)
 {
     public async Task<Resultado<ReservaResponse>> CrearAsync(ReservaRequest request, CancellationToken ct)
     {
@@ -144,11 +144,9 @@ public sealed class ReservaService(
         if (reserva is null) return Errores.ReservaNoEncontrada(id);
         if (VerificarVersion(reserva.Version, ifMatch, requerida: false) is { } errorVersion) return errorVersion;
 
-        var adjuntos = reserva.Adjuntos.Select(a => a.Id).ToArray();
-        db.Reservas.Remove(reserva); // bloques y adjuntos se borran en cascada
+        db.Reservas.Remove(reserva); // bloques, adjuntos y su contenido se borran en cascada
         if (await GuardarAsync(ct) is { } error) return error;
 
-        foreach (var adjunto in adjuntos) almacen.Eliminar(adjunto);
         await notificador.ReservaEliminadaAsync(id);
         await notificador.HorariosActualizadosAsync(Mapeos.FechasAfectadas(reserva.InicioUtc));
         return true;

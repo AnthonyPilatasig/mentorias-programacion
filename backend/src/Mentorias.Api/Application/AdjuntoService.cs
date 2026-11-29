@@ -25,15 +25,7 @@ public sealed class AdjuntoService(
         var adjunto = Mapeos.NuevoAdjunto(id, reservaId, evaluacion, archivo.Length, sha256, reloj.GetUtcNow());
 
         db.Adjuntos.Add(adjunto);
-        try
-        {
-            await db.SaveChangesAsync(ct);
-        }
-        catch
-        {
-            almacen.Eliminar(id); // no dejar archivos huérfanos si falla la base de datos
-            throw;
-        }
+        await db.SaveChangesAsync(ct); // adjunto y contenido en la misma transacción: no quedan huérfanos
 
         var respuesta = Mapeos.AResponse(adjunto);
         await notificador.AdjuntoAgregadoAsync(respuesta);
@@ -53,7 +45,7 @@ public sealed class AdjuntoService(
     public async Task<Resultado<ArchivoDescarga>> DescargarAsync(Guid id, CancellationToken ct)
     {
         var adjunto = await db.Adjuntos.AsNoTracking().FirstOrDefaultAsync(a => a.Id == id, ct);
-        return adjunto is not null && almacen.Abrir(id) is { } contenido
+        return adjunto is not null && await almacen.AbrirAsync(id, ct) is { } contenido
             ? new ArchivoDescarga(Mapeos.AResponse(adjunto), contenido)
             : Errores.AdjuntoNoEncontrado(id);
     }
@@ -64,8 +56,7 @@ public sealed class AdjuntoService(
         if (adjunto is null) return Errores.AdjuntoNoEncontrado(id);
 
         db.Adjuntos.Remove(adjunto);
-        await db.SaveChangesAsync(ct);
-        almacen.Eliminar(id);
+        await db.SaveChangesAsync(ct); // la cascada borra también el contenido
         await notificador.AdjuntoEliminadoAsync(adjunto.ReservaId, id);
         return true;
     }

@@ -1,4 +1,5 @@
 using Mentorias.Api.Application;
+using Mentorias.Api.Configuracion;
 using Mentorias.Api.Contracts;
 
 namespace Mentorias.Api.Endpoints;
@@ -7,7 +8,14 @@ public static class CatalogoEndpoints
 {
     public static IEndpointRouteBuilder MapCatalogoEndpoints(this IEndpointRouteBuilder app)
     {
-        var mentorias = app.MapGroup("/api/mentorias").WithTags("Mentorías");
+        // El catálogo cambia muy poco: caché de salida de 60 s en el servidor y en el navegador.
+        var mentorias = app.MapGroup("/api/mentorias").WithTags("Mentorías")
+            .CacheOutput(Politicas.CacheCatalogo)
+            .AddEndpointFilter(async (ctx, siguiente) =>
+            {
+                ctx.HttpContext.Response.Headers.CacheControl = "public, max-age=60";
+                return await siguiente(ctx);
+            });
 
         mentorias.MapGet("/", async (string? categoria, CatalogoService servicio, CancellationToken ct) =>
                 TypedResults.Ok(await servicio.ListarAsync(categoria, ct)))

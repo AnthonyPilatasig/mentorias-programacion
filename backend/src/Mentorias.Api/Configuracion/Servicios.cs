@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
@@ -8,8 +9,10 @@ using Mentorias.Api.Infrastructure;
 using Mentorias.Api.Realtime;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpLogging;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
 using MySql.EntityFrameworkCore.Extensions;
@@ -21,6 +24,7 @@ public static class Politicas
     public const string Mentor = "Mentor";
     public const string LimiteReservas = "limite-reservas";
     public const string LimiteLogin = "limite-login";
+    public const string CacheCatalogo = "cache-catalogo";
 }
 
 public static class Servicios
@@ -29,10 +33,11 @@ public static class Servicios
     {
         services.AddSingleton(TimeProvider.System);
         services.AddMemoryCache();
-        // Las claves que cifran la cookie se guardan en disco para sobrevivir a reinicios del contenedor.
+        // Las claves que cifran la cookie se guardan en MySQL: sobreviven a cada despliegue y el
+        // contenedor no necesita disco persistente (Unidad 4).
         services.AddDataProtection()
             .SetApplicationName("mentorias-api")
-            .PersistKeysToFileSystem(new DirectoryInfo(config["DataProtection:Ruta"] ?? "App_Data/claves"));
+            .PersistKeysToDbContext<MentoriasDbContext>();
 
         services.AddDbContext<MentoriasDbContext>(o => o.UseMySQL(
             config.GetConnectionString("Mentorias")
@@ -45,13 +50,40 @@ public static class Servicios
         services.AddProblemDetails(o => o.CustomizeProblemDetails = ProblemasHttp.Personalizar);
         services.AddExceptionHandler<ManejadorExcepciones>();
 
-        AddSesiones(services);
+        AddSesiones(services, config);
         AddLimites(services, config);
 
+        // Orígenes permitidos por entorno (Cors__Origenes__N). Con credenciales porque el front-end
+        // publicado (Netlify) y la API (Railway) están en sitios distintos y la sesión viaja en una cookie.
         services.AddCors(o => o.AddDefaultPolicy(p => p
-            .WithOrigins(config.GetSection("Cors:Origenes").Get<string[]>() ?? [])
-            .WithMethods("GET", "POST")
-            .WithHeaders("Content-Type")));
+            .WithOrigins(OrigenesPermitidos(config))
+            .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE")
+            .WithHeaders("Content-Type", "Accept", "If-Match")
+            .WithExposedHeaders("ETag", "Location", "Retry-After")
+            .AllowCredentials()
+            .SetPreflightMaxAge(TimeSpan.FromMinutes(10))));
+
+        // Rendimiento (hallazgos de la prueba de carga): compresión y caché del catálogo público.
+        services.AddResponseCompression(o =>
+        {
+            o.EnableForHttps = true; // las respuestas comprimidas no mezclan secretos con datos del usuario (BREACH)
+            o.Providers.Add<BrotliCompressionProvider>();
+            o.Providers.Add<GzipCompressionProvider>();
+            o.MimeTypes = ResponseCompressionDefaults.MimeTypes.Concat(["application/problem+json"]);
+        });
+        services.Configure<BrotliCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
+        services.Configure<GzipCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
+        services.AddOutputCache(o => o.AddPolicy(Politicas.CacheCatalogo, p => p
+            .Expire(TimeSpan.FromSeconds(60))
+            .SetVaryByHeader("Origin"))); // cada origen recibe su propio Access-Control-Allow-Origin
+
+        // Logs de acceso: método, ruta, estado y duración (sin encabezados, cuerpos ni cookies).
+        services.AddHttpLogging(o =>
+        {
+            o.LoggingFields = HttpLoggingFields.RequestMethod | HttpLoggingFields.RequestPath |
+                              HttpLoggingFields.ResponseStatusCode | HttpLoggingFields.Duration;
+            o.CombineLogs = true;
+        });
 
         services.AddSignalR().AddJsonProtocol(o => ConfigurarJson(o.PayloadSerializerOptions));
         services.AddOpenApi(o => o.AddDocumentTransformer((doc, _, _) =>
@@ -66,8 +98,7 @@ public static class Servicios
             return Task.CompletedTask;
         }));
 
-        services.Configure<OpcionesAlmacen>(config.GetSection("Almacen"));
-        services.AddSingleton<IAlmacenArchivos, AlmacenArchivosLocal>();
+        services.AddScoped<IAlmacenArchivos, AlmacenArchivosMySql>();
         services.AddSingleton<IPasswordHasher<Mentor>, PasswordHasher<Mentor>>();
         services.AddScoped<INotificadorReservas, NotificadorSignalR>();
         services.AddScoped<CatalogoService>();
@@ -83,15 +114,23 @@ public static class Servicios
         o.DefaultIgnoreCondition = JsonIgnoreCondition.Never;
     }
 
-    private static void AddSesiones(IServiceCollection services)
+    public static string[] OrigenesPermitidos(IConfiguration config) =>
+        config.GetSection("Cors:Origenes").Get<string[]>()?.Where(o => !string.IsNullOrWhiteSpace(o)).ToArray() ?? [];
+
+    private static void AddSesiones(IServiceCollection services, IConfiguration config)
     {
+        // Sesion:EntreSitios=true en producción: el front-end (Netlify) y la API (Railway) son sitios
+        // distintos, así que la cookie necesita SameSite=None + Secure. Además va "Partitioned" (CHIPS):
+        // el navegador solo la envía cuando la página principal es el front-end donde se inició sesión.
+        var entreSitios = config.GetValue("Sesion:EntreSitios", false);
         services.AddSingleton<AlmacenSesiones>();
         services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o =>
         {
             o.Cookie.Name = "mentorias.sesion";
             o.Cookie.HttpOnly = true;                       // inaccesible desde JavaScript
-            o.Cookie.SameSite = SameSiteMode.Strict;        // no viaja en peticiones de otros sitios (CSRF)
-            o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+            o.Cookie.SameSite = entreSitios ? SameSiteMode.None : SameSiteMode.Strict; // Strict: no viaja desde otros sitios
+            o.Cookie.SecurePolicy = entreSitios ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
+            if (entreSitios) o.Cookie.Extensions.Add("Partitioned");
             o.ExpireTimeSpan = TimeSpan.FromHours(2);
             o.SlidingExpiration = true;
             // En una API no se redirige a una página de login: se responde 401/403.

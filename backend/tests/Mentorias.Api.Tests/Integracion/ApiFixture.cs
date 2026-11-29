@@ -42,7 +42,6 @@ public sealed class ApiFixture : IAsyncLifetime
     };
 
     private readonly MySqlContainer _mysql = new MySqlBuilder("mysql:8.4").Build();
-    private readonly string _carpetaAdjuntos = Path.Combine(Path.GetTempPath(), "mentorias-pruebas", Guid.NewGuid().ToString("N"));
     private int _siguienteHorario = -1;
 
     public WebApplicationFactory<Program> Factory { get; private set; } = null!;
@@ -57,7 +56,6 @@ public sealed class ApiFixture : IAsyncLifetime
             b.UseSetting("Mentor:Correo", CorreoMentor);
             b.UseSetting("Mentor:Password", PasswordMentor);
             b.UseSetting("Mentor:Nombre", "Mentor de pruebas");
-            b.UseSetting("Almacen:Ruta", _carpetaAdjuntos);
             b.UseSetting("Limites:ReservasPorMinuto", "100000");
             b.UseSetting("Limites:LoginPorMinuto", "100000");
             b.ConfigureTestServices(s => s.AddSingleton<TimeProvider>(new RelojFijo(Ahora)));
@@ -69,7 +67,6 @@ public sealed class ApiFixture : IAsyncLifetime
     {
         await Factory.DisposeAsync();
         await _mysql.DisposeAsync();
-        if (Directory.Exists(_carpetaAdjuntos)) Directory.Delete(_carpetaAdjuntos, recursive: true);
     }
 
     /// <summary>Cada prueba recibe un horario distinto (lun-sáb, cada 2 h desde el martes 3/11).</summary>

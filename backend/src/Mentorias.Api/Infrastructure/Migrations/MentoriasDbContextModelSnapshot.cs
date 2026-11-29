@@ -296,6 +296,37 @@ namespace Mentorias.Api.Infrastructure.Migrations
                     b.ToTable("Sesiones", (string)null);
                 });
 
+            modelBuilder.Entity("Mentorias.Api.Infrastructure.ContenidoAdjunto", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("char(36)");
+
+                    b.Property<byte[]>("Datos")
+                        .IsRequired()
+                        .HasColumnType("mediumblob");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ContenidosAdjuntos", (string)null);
+                });
+
+            modelBuilder.Entity("Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    b.Property<string>("FriendlyName")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("Xml")
+                        .HasColumnType("longtext");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ClavesProteccion", (string)null);
+                });
+
             modelBuilder.Entity("Mentorias.Api.Domain.Adjunto", b =>
                 {
                     b.HasOne("Mentorias.Api.Domain.Reserva", null)
@@ -330,6 +361,15 @@ namespace Mentorias.Api.Infrastructure.Migrations
                     b.HasOne("Mentorias.Api.Domain.Mentor", null)
                         .WithMany()
                         .HasForeignKey("MentorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Mentorias.Api.Infrastructure.ContenidoAdjunto", b =>
+                {
+                    b.HasOne("Mentorias.Api.Domain.Adjunto", null)
+                        .WithOne()
+                        .HasForeignKey("Mentorias.Api.Infrastructure.ContenidoAdjunto", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

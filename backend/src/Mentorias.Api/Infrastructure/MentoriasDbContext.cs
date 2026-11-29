@@ -1,11 +1,16 @@
 using Mentorias.Api.Domain;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Mentorias.Api.Infrastructure;
 
-public sealed class MentoriasDbContext(DbContextOptions<MentoriasDbContext> options) : DbContext(options)
+public sealed class MentoriasDbContext(DbContextOptions<MentoriasDbContext> options) : DbContext(options), IDataProtectionKeyContext
 {
+    /// <summary>Claves que cifran la cookie de sesión: en MySQL para que sobrevivan a cada despliegue.</summary>
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
+    public DbSet<ContenidoAdjunto> Contenidos => Set<ContenidoAdjunto>();
+
     public DbSet<Mentoria> Mentorias => Set<Mentoria>();
     public DbSet<Reserva> Reservas => Set<Reserva>();
     public DbSet<BloqueAgenda> Bloques => Set<BloqueAgenda>();
@@ -60,6 +65,15 @@ public sealed class MentoriasDbContext(DbContextOptions<MentoriasDbContext> opti
             e.Property(a => a.TipoContenido).HasMaxLength(100);
             e.Property(a => a.Sha256).HasMaxLength(64).IsFixedLength();
         });
+
+        model.Entity<ContenidoAdjunto>(e =>
+        {
+            e.ToTable("ContenidosAdjuntos");
+            e.Property(c => c.Datos).HasColumnType("mediumblob"); // hasta 16 MB; el límite de la API es 2 MB
+            e.HasOne<Adjunto>().WithOne().HasForeignKey<ContenidoAdjunto>(c => c.Id).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<DataProtectionKey>(e => e.ToTable("ClavesProteccion"));
 
         model.Entity<Mentor>(e =>
         {

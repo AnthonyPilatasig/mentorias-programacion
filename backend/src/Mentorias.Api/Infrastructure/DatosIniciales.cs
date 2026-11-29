@@ -23,7 +23,10 @@ public static class DatosIniciales
             Descripcion = "Estructura, organización en paquetes y revisión de código de tu proyecto de fin de ciclo." },
     ];
 
-    /// <summary>Aplica migraciones (con reintentos mientras MySQL arranca) y crea el mentor configurado.</summary>
+    /// <summary>
+    /// Desarrollo y pruebas: migra al arrancar y crea el mentor configurado. En producción se desactiva
+    /// (BaseDatos:MigrarAlIniciar=false) y lo hace el paso previo al despliegue (<see cref="Migrador"/>).
+    /// </summary>
     public static async Task PrepararBaseDeDatosAsync(this WebApplication app)
     {
         if (!app.Configuration.GetValue("BaseDatos:MigrarAlIniciar", true)) return;
@@ -31,40 +34,8 @@ public static class DatosIniciales
         using var scope = app.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<MentoriasDbContext>();
         var logger = scope.ServiceProvider.GetRequiredService<ILogger<MentoriasDbContext>>();
-
-        for (var intento = 1; ; intento++)
-        {
-            try
-            {
-                await db.Database.MigrateAsync();
-                break;
-            }
-            catch (Exception ex) when (intento < 15)
-            {
-                logger.LogWarning("MySQL aún no responde (intento {Intento}): {Mensaje}", intento, ex.Message);
-                await Task.Delay(TimeSpan.FromSeconds(2));
-            }
-        }
-
-        await CrearMentorAsync(db, app.Configuration.GetSection("Mentor"), scope.ServiceProvider, logger);
-    }
-
-    private static async Task CrearMentorAsync(
-        MentoriasDbContext db, IConfigurationSection config, IServiceProvider services, ILogger logger)
-    {
-        var correo = config["Correo"]?.Trim().ToLowerInvariant();
-        var password = config["Password"];
-        if (string.IsNullOrEmpty(correo) || string.IsNullOrEmpty(password))
-        {
-            logger.LogWarning("No se configuró Mentor:Correo / Mentor:Password; no se creará la cuenta del mentor.");
-            return;
-        }
-        if (await db.Mentores.AnyAsync(m => m.Correo == correo)) return;
-
-        var mentor = new Mentor { Correo = correo, Nombre = config["Nombre"] ?? "Mentor" };
-        mentor.PasswordHash = services.GetRequiredService<IPasswordHasher<Mentor>>().HashPassword(mentor, password);
-        db.Mentores.Add(mentor);
-        await db.SaveChangesAsync();
-        logger.LogInformation("Cuenta de mentor creada para {Correo}.", correo);
+        await Migrador.MigrarConReintentosAsync(db, logger);
+        await Migrador.CrearMentorAsync(db, app.Configuration.GetSection("Mentor"),
+            scope.ServiceProvider.GetRequiredService<IPasswordHasher<Mentor>>(), logger);
     }
 }

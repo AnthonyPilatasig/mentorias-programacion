@@ -1,64 +1,48 @@
 using System.Security.Cryptography;
-using Microsoft.Extensions.Options;
+using Microsoft.EntityFrameworkCore;
 
 namespace Mentorias.Api.Infrastructure;
 
-public sealed class OpcionesAlmacen
+/// <summary>Bytes de un adjunto, en su propia tabla para que listar adjuntos nunca cargue el contenido.</summary>
+public sealed class ContenidoAdjunto
 {
-    /// <summary>Carpeta fuera de wwwroot: los adjuntos nunca se sirven como archivos estáticos.</summary>
-    public string Ruta { get; set; } = "App_Data/adjuntos";
+    public Guid Id { get; set; }
+    public required byte[] Datos { get; set; }
 }
 
 public interface IAlmacenArchivos
 {
-    /// <summary>Guarda el contenido y devuelve su hash SHA-256 en hexadecimal.</summary>
+    /// <summary>
+    /// Prepara el contenido para guardarse junto con el adjunto (mismo SaveChanges, misma transacción)
+    /// y devuelve su hash SHA-256 en hexadecimal.
+    /// </summary>
     Task<string> GuardarAsync(Guid id, Stream contenido, CancellationToken ct);
-    Stream? Abrir(Guid id);
-    void Eliminar(Guid id);
+    Task<Stream?> AbrirAsync(Guid id, CancellationToken ct);
 }
 
-public sealed class AlmacenArchivosLocal : IAlmacenArchivos
+/// <summary>
+/// Unidad 4: los adjuntos (máx. 2 MB) se guardan en MySQL y no en el disco del contenedor.
+/// Así la API no tiene estado local: se puede reemplazar o revertir un despliegue sin perder
+/// archivos, y el respaldo de la base de datos cubre todos los datos de la aplicación.
+/// Al borrar un adjunto, la clave foránea en cascada borra también su contenido.
+/// </summary>
+public sealed class AlmacenArchivosMySql(MentoriasDbContext db) : IAlmacenArchivos
 {
-    private readonly string _raiz;
-
-    public AlmacenArchivosLocal(IOptions<OpcionesAlmacen> opciones, IHostEnvironment env)
-    {
-        _raiz = Path.GetFullPath(Path.Combine(env.ContentRootPath, opciones.Value.Ruta));
-        Directory.CreateDirectory(_raiz);
-    }
-
-    // El nombre en disco es el Guid: el nombre que envía el cliente nunca forma parte de la ruta.
-    private string RutaDe(Guid id) => Path.Combine(_raiz, id.ToString("N"));
-
     public async Task<string> GuardarAsync(Guid id, Stream contenido, CancellationToken ct)
     {
-        var temporal = RutaDe(id) + ".tmp";
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        try
-        {
-            await using (var destino = new FileStream(temporal, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true))
-            {
-                var buffer = new byte[81920];
-                int leidos;
-                while ((leidos = await contenido.ReadAsync(buffer, ct)) > 0)
-                {
-                    hash.AppendData(buffer, 0, leidos);
-                    await destino.WriteAsync(buffer.AsMemory(0, leidos), ct);
-                }
-            }
-            File.Move(temporal, RutaDe(id));
-            return Convert.ToHexStringLower(hash.GetHashAndReset());
-        }
-        finally
-        {
-            File.Delete(temporal);
-        }
+        using var memoria = new MemoryStream();
+        await contenido.CopyToAsync(memoria, ct);
+        var datos = memoria.ToArray();
+        db.Contenidos.Add(new ContenidoAdjunto { Id = id, Datos = datos });
+        return Convert.ToHexStringLower(SHA256.HashData(datos));
     }
 
-    public Stream? Abrir(Guid id) =>
-        File.Exists(RutaDe(id))
-            ? new FileStream(RutaDe(id), FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true)
-            : null;
-
-    public void Eliminar(Guid id) => File.Delete(RutaDe(id));
+    public async Task<Stream?> AbrirAsync(Guid id, CancellationToken ct)
+    {
+        var datos = await db.Contenidos.AsNoTracking()
+            .Where(c => c.Id == id)
+            .Select(c => c.Datos)
+            .FirstOrDefaultAsync(ct);
+        return datos is null ? null : new MemoryStream(datos, writable: false);
+    }
 }
