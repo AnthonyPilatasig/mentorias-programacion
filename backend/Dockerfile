@@ -24,8 +24,10 @@ COPY frontend/css /app/wwwroot/css
 COPY frontend/js /app/wwwroot/js
 COPY frontend/img /app/wwwroot/img
 COPY --from=cliente /cliente/dist /app/wwwroot/app
-RUN mkdir -p /app/App_Data/adjuntos /app/App_Data/claves && chown -R $APP_UID /app/App_Data
+# Sin estado local: adjuntos y claves de cifrado viven en MySQL (Unidad 4).
+# Usuario sin privilegios; el puerto se toma de PORT si la plataforma lo define (Railway), si no 8080.
 USER $APP_UID
-ENV ASPNETCORE_HTTP_PORTS=8080
+# GC de estación de trabajo: menos memoria en un contenedor pequeño (Railway cobra por memoria usada).
+ENV ASPNETCORE_HTTP_PORTS=8080 DOTNET_gcServer=0
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "Mentorias.Api.dll"]

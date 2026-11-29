@@ -1,12 +1,22 @@
-# Levanta MySQL 8.4 y la API (que también sirve el sitio de frontend/):  docker compose up --build
-# Sitio: http://localhost:8080   Panel: http://localhost:8080/panel.html   API: http://localhost:8080/docs
+# Entorno local con la misma forma que producción (Unidad 4):  docker compose up --build
+#   db      MySQL 8.4 (solo root existe al inicio)
+#   migrar  paso previo al despliegue: migraciones + usuario de mínimo privilegio + cuenta del mentor
+#   api     API que se conecta con el usuario de mínimo privilegio (también sirve /app/ y el sitio U1)
+# Sitio: http://localhost:8080   Cliente Vue: http://localhost:8080/app/   API: http://localhost:8080/docs
+x-api: &api
+  build:
+    context: .
+    dockerfile: backend/Dockerfile
+  image: mentorias-api:local
+
+x-cadenas: &cadenas
+  ConnectionStrings__Mentorias: "server=db;port=3306;database=mentorias;user=mentorias_app;password=${DB_APP_PASSWORD:-app_local_solo_desarrollo}"
+
 services:
   db:
     image: mysql:8.4
     environment:
       MYSQL_DATABASE: mentorias
-      MYSQL_USER: mentorias
-      MYSQL_PASSWORD: ${DB_PASSWORD:-mentorias_dev}
       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root_dev}
     ports:
       - "3307:3306"   # 3307 en el equipo para no chocar con un MySQL local
@@ -18,25 +28,32 @@ services:
       timeout: 5s
       retries: 30
 
-  api:
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
+  migrar:
+    <<: *api
+    command: ["dotnet", "Mentorias.Api.dll", "--migrar"]
+    restart: "no"
     depends_on:
       db:
         condition: service_healthy
     environment:
-      ASPNETCORE_ENVIRONMENT: Production
-      ConnectionStrings__Mentorias: "server=db;port=3306;database=mentorias;user=mentorias;password=${DB_PASSWORD:-mentorias_dev}"
+      <<: *cadenas
+      ConnectionStrings__Migraciones: "server=db;port=3306;database=mentorias;user=root;password=${DB_ROOT_PASSWORD:-root_dev}"
       Mentor__Correo: ${MENTOR_CORREO:-mentor@mentorias.dev}
       Mentor__Password: ${MENTOR_PASSWORD:-Mentor#2026}
+
+  api:
+    <<: *api
+    depends_on:
+      migrar:
+        condition: service_completed_successfully
+    environment:
+      <<: *cadenas
+      ASPNETCORE_ENVIRONMENT: Production
+      APP_VERSION: local
       Limites__LoginPorMinuto: ${LIMITE_LOGIN_POR_MINUTO:-10}
       Limites__ReservasPorMinuto: ${LIMITE_RESERVAS_POR_MINUTO:-10}
     ports:
       - "8080:8080"
-    volumes:
-      - datos-app:/app/App_Data   # adjuntos y claves de Data Protection
 
 volumes:
   mysql-data:
-  datos-app:
